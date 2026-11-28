@@ -1,128 +1,75 @@
+# Sonicgunk 2033
 
-# SonoBus
+Live jamming over the internet with your friends, in one app. Pick a name, type the room code, hit **Join Jam**, and play together with low-latency, peer-to-peer audio. A built-in synth (Surge XT or the Cardinal modular rack) lets you jam without any other gear.
 
-SonoBus is an easy to use application for streaming high-quality, low-latency peer-to-peer audio between devices over the internet or a local network.
+Sonicgunk 2033 is a fork of [SonoBus](https://github.com/sonosaurus/sonobus) by Jesse Chappell, rebuilt around a simpler front screen and built-in instruments. It's free and open source under the GPL-3.
 
-Simply choose a unique group name (with optional password), and instantly connect multiple people together to make music, remote sessions, podcasts, etc. Easily record the audio from everyone, as well as playback any audio content to the whole group.
+> **Status:** early (0.1). Windows only for now; Mac is planned.
 
-Connects multiple users together to send and receive audio among all in a group, with fine-grained control over latency, quality and overall mix. Includes optional input compression, noise gate, and EQ effects, along with a master reverb. All settings are dynamic, network statistics are clearly visible.
+## Download
 
-Works as a standalone application on macOS, Windows, iOS, and Linux, and as an audio plugin (AU, VST) on macOS and Windows. Use it on your desktop or in your DAW, or on your mobile device.
+Get the latest Windows installer from the [Releases page](https://github.com/lottostephen-gif/sonicgunk-2033/releases).
 
-Easy to setup and use, yet still provides all the details that audio nerds want to see. Audio quality can be instantly adjusted from full uncompressed PCM (16, 24, or 32 bit) or with various compressed bitrates (16-256 kbps per channel) using the low-latency Opus codec, and you can do this independently for any of the users you are connected with in a group.
+Windows will show a blue "Windows protected your PC" warning, because the installer isn't code-signed. Click **More info**, then **Run anyway**. The installer doesn't need admin rights.
 
+## Jamming with friends
 
-<img src="https://sonobus.net/assets/images/sonobus_screenshot.png" width="871" />
+1. **Wired is best.** Plug your computer into your router with an Ethernet cable if you can. Wi-Fi works, but adds delay and dropouts.
+2. **Use headphones** if you have a microphone, or everyone will hear an echo.
+3. **One person starts the jam.** Type your name and press **Start a new jam**. You get a 6-character room code like `K7Q-M2X`. Press **Copy code** and text it to your friends.
+4. **Everyone else joins.** Type your name, paste the room code, and press **Join Jam**.
 
-**IMPORTANT TIPS**
+The app picks your audio interface by itself, preferring ASIO drivers (the low-latency drivers most music interfaces come with). **Audio setup** lets you change it. **Advanced** opens the full SonoBus mixer, with per-person levels, effects, recording and latency tools. **Simple** brings you back.
 
-SonoBus does not use any echo cancellation, or automatic noise
-reduction in order to maintain the highest audio quality. As a result, if you have a live microphone signal you will need to also use headphones to prevent echos and/or feedback.
+## Built-in instruments
 
-For best results, and to achieve the lowest latencies, connect your computer with wired ethernet to your router if you can. Although it will work with WiFi, the added network jitter and packet loss will require you to use a bigger safety buffer to maintain a quality audio signal, which results in higher latencies.
+Press **Instrument** to play a synth into the jam. Your friends hear it like any other input, and you hear it too.
 
-SonoBus does NOT currently use any encryption for the data
-communication, so while it is unlikely that it will be
-intercepted, please keep that in mind. All audio is sent directly between users peer-to-peer, the connection server is only used so that the users in a group can find each other.
+- **Surge XT**: a full-featured keyboard synth with thousands of patches.
+- **CardinalSynth**: a modular synth rack with over 1,300 open-source modules.
+- Any other VST3 instrument installed on your computer.
 
+Play from a MIDI keyboard, or click the on-screen keys and use your computer keyboard (`A W S E D F T G Y H U J K`). **Test sound** plays a chord so you can check it works. The app remembers your instrument and its settings.
 
+If a big patch crackles, press **Freeze**. It locks the patch and runs it with a small safety buffer, which adds up to about 11 ms of delay to the synth only.
 
-# Installing
+## Building from source (Windows)
 
-## Windows and Mac
-There are binary releases for macOS and Windows available at [sonobus.net](https://sonobus.net) or in the releases of this repository on GitHub.
+You need Visual Studio 2022 with **Desktop development with C++**, plus Git.
 
-## Linux
-
-There are packages available for Debian-based Linux distributions as well as a Snap package. See installation instructions at [sonobus.net/linux.html](https://sonobus.net/linux.html).
-
-Or if you prefer, you can build it yourself following the [build instructions](#on-linux) below.
-
-# Building
-
-The original GitHub repository for this project is at
-[github.com/sonosaurus/sonobus](https://github.com/sonosaurus/sonobus).
-
-To build from source on macOS and Windows, all of the dependencies are a part of this GIT repository, including prebuilt Opus libraries. 
-The build now uses [CMake](https://cmake.org) 3.15 or above on macOS, Windows, and Linux platforms, see
-details below.
-
-### On macOS
-
-Make sure you have [CMake](https://cmake.org) >= 3.15 and XCode. Then run:
+```powershell
+git clone https://github.com/lottostephen-gif/sonicgunk-2033.git
+cd sonicgunk-2033
+cmake -G "Visual Studio 17 2022" -A x64 -B build
+cmake --build build --config Release --target SonoBus_Standalone --parallel
+powershell -ExecutionPolicy Bypass -File scripts\fetch-instruments.ps1
 ```
-./setupcmake.sh
-./buildcmake.sh
-``` 
-The resulting application and plugins will end up under `build/SonoBus_artefacts/Release`
-when the build completes. If you would rather have an Xcode project to look
-at, use `./setupcmakexcode.sh` instead and use the Xcode project that gets
-produced at `buildXcode/SonoBus.xcodeproj`.
 
-### On Windows
+The app is built as `build\SonoBus_artefacts\Release\Standalone\Sonicgunk 2033.exe`. The last step downloads Surge XT and Cardinal (about 1.45 GB the first time, then cached) from their official releases and puts them in a `Plugins` folder next to the app. The `cmake` that comes with Visual Studio works; run the commands from a "Developer PowerShell for VS 2022" if `cmake` isn't on your PATH.
 
-You will need [CMake](https://cmake.org) >= 3.15, and  Visual Studio 2017
-installed. You'll also need Cygwin installed if you want to use the scripts
-below, but you can also use CMake in other ways if you prefer.
+To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run:
 
+```powershell
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\sonicgunk-2033.iss
 ```
-./setupcmakewin.sh
-./buildcmake.sh
-``` 
-The resulting application and plugins will end up under `build/SonoBus_artefacts/Release`
-when the build completes. The MSVC project/solution can be found in
-build/SonoBus_artefacts as well after the cmake setup step.
 
+GitHub Actions builds the installer on every push. Pushing a tag like `v0.1.0` also publishes it as a release.
 
-### On Linux
+## Roadmap
 
-The first thing to do in a terminal is go to the Linux directory:
+1. ~~Simple Join Jam screen~~
+2. ~~Built-in instruments (VST3 hosting, Surge XT, Cardinal, Freeze)~~
+3. Shared tempo: the leader sets the BPM and everyone's click lands on the same downbeat; Cardinal follows the clock.
+4. Loop-sync mode (NINJAM-style), chord charts and a shared setlist.
+5. Built-in AI helper for "why can't I hear Mike?"-type questions.
+6. Video.
 
-    cd linux
+## Credits and licenses
 
-And read the [BUILDING.md](linux/BUILDING.md) file for
-further instructions.
+- **[SonoBus](https://sonobus.net)** by Jesse Chappell and contributors does the networking, audio engine and full mixer. Sonicgunk 2033 is based on SonoBus 1.7.2 ([original README](doc/SONOBUS_README.md)).
+- **[Surge XT](https://surge-synthesizer.github.io)** by the Surge Synth Team and **[Cardinal](https://cardinal.kx.studio)** by DISTRHO are separate GPL-3 programs, bundled unmodified. The installer includes a notice saying where their source code is.
+- **[JUCE](https://juce.com)** (GPL-3 option) is the application framework.
+- **ASIO** support uses Steinberg's ASIO SDK under its GPL-3 option. ASIO is a trademark of Steinberg Media Technologies GmbH.
+- **Fonts:** [Rajdhani](https://fonts.google.com/specimen/Rajdhani) (Indian Type Foundry) and [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch) (The Chakra Petch Project Authors), under the [SIL Open Font License](fonts/).
 
-
-# License and 3rd Party Software
-
-SonoBus was written by Jesse Chappell, and it is licensed under the GPLv3, the full license text is in the LICENSE file. Some of the dependencies have their own more permissive licenses.
-
-It is built using JUCE 6 (slightly modified on a public fork), and AOO (Audio over OSC), which also uses the Opus codec. I'm using the very handy tool `git-subrepo` to include the source code for my forks of those software libraries in this repository.
-
-
-My github forks of these that are referenced via `git-subrepo` in this repository are:
-
-> https://github.com/essej/JUCE  in the sono6good branch.
-
-> https://github.com/essej/aoo.git   in the sono branch.
-
-
-If you want to run your own connection server instead of using the default
-one at aoo.sonobus.net, you can build the headless aooserver code at
-
-> https://github.com/essej/aooserver
-
-The standalone SonoBus application also provides a connection server internally,
-which you can connect to on port 10999, or port forward TCP/UDP 10999 from your internet
-router to the machine you are running it on.
-
-
-# Thanks
-
-Thanks for everyone involved in testing, especially to Christof Ressi for
-the AOO library.
-
-### Software development credits:
-
-- For designing and implementing the Soundboard feature:
-    - Sten Wessel
-    - Hannah Schellekens
-
-### Documentation credits:
- - Michael Eskin
- - Tony Becker
-
-### Translation credits:
- - RelationLife (Taewook Yang)
- 
+Sonicgunk 2033 is licensed under the [GNU General Public License v3](LICENSE), with the same [app-store exception](LICENSE_EXCEPTION) as SonoBus.
