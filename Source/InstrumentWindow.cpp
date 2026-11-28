@@ -20,16 +20,7 @@ namespace
         b.setColour (TextButton::textColourOnId, text);
     }
 
-    // .vst3 files and bundles in the standard VST3 folders
-    Array<File> findInstalledVst3()
-    {
-        VST3PluginFormat vst3;
-        Array<File> files;
-        for (auto& id : vst3.searchPathsForPlugins (vst3.getDefaultLocationsToSearch(), true, false))
-            files.addIfNotAlreadyThere (File (id));
-        files.sort();
-        return files;
-    }
+    Array<File> findInstalledVst3()   { return InstrumentHost::findAvailablePlugins(); }
 }
 
 //==============================================================================

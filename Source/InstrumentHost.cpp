@@ -60,6 +60,9 @@ String InstrumentHost::loadPlugin (const File& vst3File)
         newInstance->setChannelLayoutOfBus (true, 0, AudioChannelSet::disabled());
 
     newInstance->setNonRealtime (false);
+    // createPluginInstance already prepared it; release first so the bus layout set
+    // above is really applied (JUCE skips a repeat prepare at the same rate/size)
+    newInstance->releaseResources();
     newInstance->prepareToPlay (sr, bs);
 
     auto chans = jmax (2, newInstance->getTotalNumInputChannels(), newInstance->getTotalNumOutputChannels());
@@ -83,6 +86,39 @@ String InstrumentHost::loadPlugin (const File& vst3File)
 
     sendChangeMessage();
     return {};
+}
+
+//==============================================================================
+File InstrumentHost::getBundledPluginsFolder()
+{
+    return File::getSpecialLocation (File::currentExecutableFile).getParentDirectory().getChildFile ("Plugins");
+}
+
+Array<File> InstrumentHost::findAvailablePlugins()
+{
+    VST3PluginFormat vst3;
+    Array<File> bundled, system;
+
+    auto bundledDir = getBundledPluginsFolder();
+    if (bundledDir.isDirectory())
+        for (auto& id : vst3.searchPathsForPlugins (FileSearchPath (bundledDir.getFullPathName()), true, false))
+            bundled.addIfNotAlreadyThere (File (id));
+
+    for (auto& id : vst3.searchPathsForPlugins (vst3.getDefaultLocationsToSearch(), true, false))
+    {
+        File f (id);
+        // skip a system copy of something we already bundle
+        bool dup = false;
+        for (auto& b : bundled)
+            dup = dup || b.getFileName().equalsIgnoreCase (f.getFileName());
+        if (! dup)
+            system.addIfNotAlreadyThere (f);
+    }
+
+    bundled.sort();
+    system.sort();
+    bundled.addArray (system);
+    return bundled;
 }
 
 //==============================================================================
@@ -126,6 +162,15 @@ void InstrumentHost::restoreFromStateTree (const ValueTree& tree)
     }
 
     File file (path);
+
+    // the app folder may have moved since: look for the same plugin in our bundle
+    if (! file.exists())
+    {
+        auto bundled = getBundledPluginsFolder().getChildFile (file.getFileName());
+        if (bundled.exists())
+            file = bundled;
+    }
+
     if (file != loadedFile || instance == nullptr)
     {
         // a missing plugin (uninstalled or moved) just leaves the slot empty

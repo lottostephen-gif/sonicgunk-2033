@@ -47,6 +47,13 @@ public:
     void restoreFromStateTree (const ValueTree& tree);
     static const Identifier stateTreeType;
 
+    // "Plugins" folder next to the app's .exe, where the bundled instruments
+    // (Surge XT, Cardinal) live.
+    static File getBundledPluginsFolder();
+
+    // Bundled instruments first, then .vst3 files/bundles in the standard folders.
+    static Array<File> findAvailablePlugins();
+
     //== audio thread
     void prepare (double sampleRate, int maxBlockSize);
     void release();
