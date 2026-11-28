@@ -660,6 +660,12 @@ public:
     void setJamTempo(double bpm, int beatsPerBar, bool running);
     bool isJamTempoLeader() const;
 
+    // Sonicgunk 2033: loop-sync (NINJAM-style): everyone hears everyone else exactly
+    // `bars` bars late, on the grid, so network delay doesn't matter. 0 = off.
+    void setJamLoopSync(int bars);
+    // per-peer status for the UI: the delay we apply (ms), or -1 if not synced
+    float getRemotePeerLoopSyncDelayMs(int index) const;
+
     foleys::LevelMeterSource & getInputMeterSource() { return inputMeterSource; }
     foleys::LevelMeterSource & getPostInputMeterSource() { return postinputMeterSource; }
     foleys::LevelMeterSource & getSendMeterSource() { return sendMeterSource; }
@@ -1102,8 +1108,11 @@ private:
     void sendArrangement(RemotePeer * peer);
     void storeArrangement(const Arrangement & a);   // keeps it and updates our loops' plan
     void sendJamTempo(RemotePeer * peer);
+    void prepareLoopSyncDelay(RemotePeer * remote);           // send thread
+    float loopSyncIncomingMs(const RemotePeer * remote) const;
+    void applyLoopSyncDelay(RemotePeer * remote, int numSamples);   // audio thread
     void handleJamTempoMessage(RemotePeer * peer, bool running, double bpm, int beatsPerBar,
-                               uint64_t anchorTT, int revision, const String & leader);
+                               uint64_t anchorTT, int revision, const String & leader, int loopSyncBars);
     foleys::LevelMeterSource postinputMeterSource;
     foleys::LevelMeterSource sendMeterSource;
     foleys::LevelMeterSource outputMeterSource;

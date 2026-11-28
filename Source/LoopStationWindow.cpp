@@ -165,6 +165,10 @@ public:
 
         addAndMakeVisible (beatLights);
 
+        syncButton.setTooltip (TRANS ("Loop-sync: hear everyone exactly 1, 2 or 4 bars late, perfectly in time, however far away they are. Applies to the whole jam."));
+        syncButton.onClick = [this] { cycleLoopSync(); };
+        addAndMakeVisible (syncButton);
+
         leaderLabel.setFont (Sonicgunk::uiFont (14.0f));
         leaderLabel.setColour (Label::textColourId, SC::muted);
         addAndMakeVisible (leaderLabel);
@@ -203,7 +207,7 @@ public:
         }
 
         pendingBpm = processor.getJamClock().getSettings().bpm;
-        setSize (860, 560);
+        setSize (980, 560);
         timerCallback();
         startTimerHz (30);
     }
@@ -257,6 +261,16 @@ private:
         timerCallback();
     }
 
+    void cycleLoopSync()
+    {
+        auto s = processor.getJamClock().getSettings();
+        const int next = s.loopSyncBars == 0 ? 1 : s.loopSyncBars == 1 ? 2 : s.loopSyncBars == 2 ? 4 : 0;
+        if (next > 0 && ! s.running)
+            processor.setJamTempo (pendingBpm, pendingBeatsPerBar, true);   // loop-sync needs the grid
+        processor.setJamLoopSync (next);
+        timerCallback();
+    }
+
     void toggleTempo()
     {
         auto s = processor.getJamClock().getSettings();
@@ -299,7 +313,14 @@ private:
         else                                who = s.running ? s.leader + TRANS (" is setting the tempo.") : s.leader + TRANS (" stopped the tempo.");
         if (s.running && beat >= 0.0)
             who << "  Bar " << (int) std::floor (beat / jmax (1, s.beatsPerBar)) + 1;
+        if (s.running && s.loopSyncBars > 0)
+            who << "   " << TRANS ("Loop-sync: you hear everyone ") << s.loopSyncBars
+                << (s.loopSyncBars == 1 ? TRANS (" bar") : TRANS (" bars")) << TRANS (" late, in time with you.");
         leaderLabel.setText (who, dontSendNotification);
+
+        syncButton.setButtonText (s.loopSyncBars > 0 ? TRANS ("Sync ") + String (s.loopSyncBars) + (s.loopSyncBars == 1 ? TRANS (" bar") : TRANS (" bars"))
+                                                     : TRANS ("Sync off"));
+        styleButton (syncButton, s.loopSyncBars > 0 ? SC::cyan : SC::panelHi, s.loopSyncBars > 0 ? SC::onCyan : SC::muted);
 
         for (int i = 0; i < LS::numTracks; ++i)
             updateRow (i, s.running);
@@ -399,8 +420,10 @@ private:
         line1.removeFromLeft (10);
         tempoButton.setBounds (line1.removeFromRight (150).reduced (0, 6));
         line1.removeFromRight (10);
-        clickButton.setBounds (line1.removeFromRight (110).reduced (0, 6));
-        line1.removeFromRight (10);
+        clickButton.setBounds (line1.removeFromRight (100).reduced (0, 6));
+        line1.removeFromRight (8);
+        syncButton.setBounds (line1.removeFromRight (110).reduced (0, 6));
+        line1.removeFromRight (8);
         beatLights.setBounds (line1);
         t.removeFromTop (6);
         leaderLabel.setBounds (t);
@@ -436,7 +459,7 @@ private:
 
     Label title, hint, bpmLabel, bpmUnit, leaderLabel;
     TextButton minus5 { "-5" }, minus1 { "-1" }, plus1 { "+1" }, plus5 { "+5" };
-    TextButton signatureButton { "4/4" }, tempoButton { "Start tempo" }, clickButton { "Click" };
+    TextButton signatureButton { "4/4" }, tempoButton { "Start tempo" }, clickButton { "Click" }, syncButton { "Sync off" };
     std::unique_ptr<AudioProcessorValueTreeState::ButtonAttachment> clickAttachment;
     BeatLights beatLights;
     ::juce::Rectangle<int> tempoArea;

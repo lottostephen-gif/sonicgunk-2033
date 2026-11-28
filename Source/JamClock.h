@@ -27,6 +27,7 @@ public:
         double anchorLocalSec = 0.0;   // local clock time of beat 0
         int    revision = 0;            // increases with every change; highest wins
         String leader;                  // who set it
+        int    loopSyncBars = 0;        // loop-sync: hear everyone this many bars late, on the grid (0 = off)
     };
 
     Settings getSettings() const;
@@ -41,6 +42,7 @@ public:
     double getBeatsPerSample() const   { return beatsPerSample; }
     double getBpm() const              { return blockBpm; }
     int    getBeatsPerBar() const      { return blockBeatsPerBar; }
+    int    getLoopSyncBars() const     { return blockRunning ? blockLoopSyncBars : 0; }
 
     // any thread: rough current beat, for UI display (negative = count-in)
     double getDisplayBeat() const      { return displayBeat.load(); }
@@ -54,6 +56,7 @@ private:
     bool   blockRunning = false;
     double blockBeat = 0.0, beatsPerSample = 0.0, blockBpm = 100.0;
     int    blockBeatsPerBar = 4;
+    int    blockLoopSyncBars = 0;
     double nextBeat = 0.0;
     bool   haveNextBeat = false;
     int    lastRevision = -1;

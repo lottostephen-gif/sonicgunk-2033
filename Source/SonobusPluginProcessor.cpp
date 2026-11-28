@@ -371,6 +371,19 @@ struct SonobusAudioProcessor::RemotePeer {
     std::unique_ptr<AudioFormatWriter::ThreadedWriter> fileWriter;
 
     ReadWriteLock    sinkLock;
+
+    // Sonicgunk 2033: loop-sync delay line. Allocated off the audio thread (in the
+    // send loop) and swapped in through an atomic pointer; a replaced one is kept a
+    // while before freeing so the audio thread is never left holding it.
+    struct LoopSyncDelay {
+        AudioBuffer<float> buf;
+        int writePos = 0;
+        int delaySamples = -1;   // audio thread; -1 = not started
+    };
+    std::atomic<LoopSyncDelay*> loopDelay { nullptr };
+    std::unique_ptr<LoopSyncDelay> loopDelayOwned;
+    std::unique_ptr<LoopSyncDelay> loopDelayRetired;
+    std::atomic<float> loopSyncDelayMs { -1.0f };   // for the UI
 };
 
 
@@ -2650,10 +2663,14 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             uint64_t anchor = (it++)->AsTimeTag();
             int rev = (it++)->AsInt32();
             String leader (CharPointer_UTF8((it++)->AsString()));
+            int loopSyncBars = 0;
+            if (it != message.ArgumentsEnd()) {
+                loopSyncBars = (it++)->AsInt32();   // newer senders only
+            }
 
             const ScopedReadLock sl (mCoreLock);
             RemotePeer * peer = findRemotePeer(endpoint, -1);
-            handleJamTempoMessage(peer, running, bpm, bpb, anchor, rev, leader);
+            handleJamTempoMessage(peer, running, bpm, bpb, anchor, rev, leader, loopSyncBars);
         }
         else if (type == SONOBUS_MSGTYPE_SGARRANGE) {
             // args: b:arrangement JSON
@@ -3340,6 +3357,8 @@ void SonobusAudioProcessor::doSendData()
                 if (isArrangementEditor()) {
                     sendArrangement(remote);
                 }
+                // keep a loop-sync delay line ready (allocated here, never on the audio thread)
+                prepareLoopSyncDelay(remote);
                 if (!remote->haveSentFirstPeerInfo) {
                     sendRemotePeerInfoUpdate(-1, remote);
                     remote->haveSentFirstPeerInfo = true;
@@ -3494,6 +3513,7 @@ void SonobusAudioProcessor::sendJamTempo(RemotePeer * peer)
         << osc::TimeTag(aoo_osctime_fromseconds(s.anchorLocalSec))
         << (int32_t) s.revision
         << s.leader.toRawUTF8()
+        << (int32_t) s.loopSyncBars   // added in 0.4; older versions ignore it
         << osc::EndMessage;
     }
     catch (const osc::Exception& e){
@@ -3515,6 +3535,7 @@ void SonobusAudioProcessor::setJamTempo(double bpm, int beatsPerBar, bool runnin
     s.beatsPerBar = jlimit(1, 16, beatsPerBar);
     s.revision = cur.revision + 1;
     s.leader = mCurrentUsername.isNotEmpty() ? mCurrentUsername : String("me");
+    s.loopSyncBars = cur.loopSyncBars;
 
     if (running && cur.running && cur.bpm > 0.0) {
         // already going: switch over at the next bar line, so nobody loses the beat
@@ -3535,8 +3556,115 @@ void SonobusAudioProcessor::setJamTempo(double bpm, int beatsPerBar, bool runnin
     }
 }
 
+void SonobusAudioProcessor::setJamLoopSync(int bars)
+{
+    // same grid, just switch loop-sync; we become the tempo leader
+    auto s = mJamClock.getSettings();
+    s.loopSyncBars = jlimit(0, 8, bars);
+    s.revision += 1;
+    s.leader = mCurrentUsername.isNotEmpty() ? mCurrentUsername : String("me");
+    mJamClock.setSettings(s);
+
+    const ScopedReadLock sl (mCoreLock);
+    for (auto * peer : mRemotePeers) {
+        sendJamTempo(peer);
+    }
+}
+
+// longest loop-sync delay we keep room for
+static constexpr double kMaxLoopSyncSeconds = 20.0;
+
+void SonobusAudioProcessor::prepareLoopSyncDelay(RemotePeer * remote)
+{
+    const auto s = mJamClock.getSettings();
+    if (s.running && s.loopSyncBars > 0 && getSampleRate() > 0.0) {
+        const int channels = jmax(2, remote->recvChannels, remote->workBuffer.getNumChannels());
+        const int capacity = (int) (getSampleRate() * kMaxLoopSyncSeconds) + jmax(currSamplesPerBlock, 4096);
+        auto * cur = remote->loopDelay.load();
+        if (cur == nullptr || cur->buf.getNumChannels() < channels || cur->buf.getNumSamples() < capacity) {
+            auto fresh = std::make_unique<RemotePeer::LoopSyncDelay>();
+            fresh->buf.setSize(channels, capacity);
+            fresh->buf.clear();
+            remote->loopDelayRetired = std::move(remote->loopDelayOwned);   // frees one swapped out a while ago
+            remote->loopDelayOwned = std::move(fresh);
+            remote->loopDelay = remote->loopDelayOwned.get();
+        }
+    }
+    else if (remote->loopDelay.load() != nullptr) {
+        remote->loopDelay = nullptr;
+        remote->loopDelayRetired = std::move(remote->loopDelayOwned);
+    }
+}
+
+float SonobusAudioProcessor::loopSyncIncomingMs(const RemotePeer * remote) const
+{
+    // from the sound reaching their input to it being ready to play here
+    // (the same estimate SonoBus shows as the incoming latency)
+    const float blockMs = (float) (1000.0 * currSamplesPerBlock / jmax(1.0, getSampleRate()));
+    const float buftime = jmax((float) remote->buffertimeMs, blockMs);
+    const float halfping = (float) remote->smoothPingTime.xbar * 0.5f;
+    const float codec = remote->recvFormat.codec == CodecOpus ? 2.5f : 0.0f;
+    return remote->hasRemoteInfo ? codec + remote->remoteInLatMs + halfping + buftime
+                                 : halfping + buftime;
+}
+
+void SonobusAudioProcessor::applyLoopSyncDelay(RemotePeer * remote, int numSamples)
+{
+    auto * ld = remote->loopDelay.load();
+    const int bars = mJamClock.getLoopSyncBars();
+    const double sr = getSampleRate();
+
+    if (ld == nullptr || bars <= 0 || sr <= 0.0
+        || ld->buf.getNumChannels() < remote->workBuffer.getNumChannels()
+        || numSamples >= ld->buf.getNumSamples()) {
+        if (ld) ld->delaySamples = -1;
+        remote->loopSyncDelayMs = -1.0f;
+        return;
+    }
+
+    const int cap = ld->buf.getNumSamples();
+    const double interval = bars * mJamClock.getBeatsPerBar() * 60.0 / mJamClock.getBpm() * sr;
+
+    // land their bar N exactly on our bar N+bars: one interval, minus the time it
+    // already took to get here (another interval if the network is slower than that)
+    double target = interval - loopSyncIncomingMs(remote) * 0.001 * sr;
+    while (target < numSamples && interval > 0.0) {
+        target += interval;
+    }
+    const int targetSamples = jlimit(numSamples, cap - numSamples - 1, (int) std::lround(target));
+
+    // only move the delay when the estimate shifts noticeably (each move is a tiny glitch)
+    if (ld->delaySamples < 0 || std::abs(targetSamples - ld->delaySamples) > (int) (sr * 0.010)) {
+        ld->delaySamples = targetSamples;
+    }
+
+    const int chans = remote->workBuffer.getNumChannels();
+    for (int ch = 0; ch < chans; ++ch) {
+        float * io = remote->workBuffer.getWritePointer(ch);
+        float * ring = ld->buf.getWritePointer(ch);
+        // write this block, then read the block from `delay` samples ago
+        for (int i = 0; i < numSamples; ++i) {
+            ring[(ld->writePos + i) % cap] = io[i];
+        }
+        int rd = (ld->writePos - ld->delaySamples) % cap;
+        if (rd < 0) rd += cap;
+        for (int i = 0; i < numSamples; ++i) {
+            io[i] = ring[(rd + i) % cap];
+        }
+    }
+    ld->writePos = (ld->writePos + numSamples) % cap;
+    remote->loopSyncDelayMs = (float) (1000.0 * ld->delaySamples / sr);
+}
+
+float SonobusAudioProcessor::getRemotePeerLoopSyncDelayMs(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return -1.0f;
+    return mRemotePeers.getUnchecked(index)->loopSyncDelayMs.load();
+}
+
 void SonobusAudioProcessor::handleJamTempoMessage(RemotePeer * peer, bool running, double bpm, int beatsPerBar,
-                                                 uint64_t anchorTT, int revision, const String & leader)
+                                                 uint64_t anchorTT, int revision, const String & leader, int loopSyncBars)
 {
     auto cur = mJamClock.getSettings();
 
@@ -3551,6 +3679,7 @@ void SonobusAudioProcessor::handleJamTempoMessage(RemotePeer * peer, bool runnin
     s.beatsPerBar = jlimit(1, 16, beatsPerBar);
     s.revision = revision;
     s.leader = leader;
+    s.loopSyncBars = jlimit(0, 8, loopSyncBars);
     // their clock -> ours
     s.anchorLocalSec = aoo_osctime_toseconds(anchorTT) - (peer && peer->hasClockOffset ? peer->clockOffsetSec : 0.0);
 
@@ -8164,6 +8293,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
                 remote->oursink->process((float **)remote->workBuffer.getArrayOfWritePointers(), numSamples, t);
             }
+
+            // Sonicgunk 2033: loop-sync delays them onto the next interval of the grid
+            // (before recording, effects and mixing, so all of those line up too)
+            applyLoopSyncDelay(remote, numSamples);
 
             
             // record individual tracks pre-compressor/level/pan, ignoring muting/solo, raw material

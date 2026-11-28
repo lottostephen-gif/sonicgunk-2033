@@ -50,9 +50,11 @@ public:
     {
         String name;
         bool isYou = false, connected = true, hearing = false;
+        int syncTenths = -1;   // loop-sync delay in tenths of a second, -1 = not synced
         bool operator== (const Player& o) const
         {
-            return name == o.name && isYou == o.isYou && connected == o.connected && hearing == o.hearing;
+            return name == o.name && isYou == o.isYou && connected == o.connected && hearing == o.hearing
+                && syncTenths == o.syncTenths;
         }
     };
 
@@ -108,6 +110,13 @@ public:
             else if (! p.connected) { status = TRANS ("can't reach them"); statusColour = SC::red; }
             else if (p.hearing)     { status = TRANS ("playing"); statusColour = SC::yellow; }
             else                    status = TRANS ("connected");
+
+            if (! p.isYou && p.connected && p.syncTenths >= 0)
+            {
+                // loop-sync: how far behind we play them (always a whole interval, minus the network)
+                status << "  +" << String (p.syncTenths / 10.0, 1) << " s";
+                if (! p.hearing) statusColour = SC::cyan;
+            }
 
             g.setFont (Sonicgunk::uiFont (15.0f));
             g.setColour (statusColour);
@@ -422,6 +431,8 @@ void JoinJamView::timerCallback()
         String header = TRANS ("YOU'RE IN THE JAM") + dot + TRANS ("ROOM");
         if (tempo.running)
             header << dot << roundToInt (tempo.bpm) << " BPM  " << tempo.beatsPerBar << "/4";
+        if (tempo.running && tempo.loopSyncBars > 0)
+            header << dot << TRANS ("LOOP-SYNC ") << tempo.loopSyncBars << (tempo.loopSyncBars == 1 ? TRANS (" BAR") : TRANS (" BARS"));
         inJamLabel.setText (header, dontSendNotification);
 
         Array<PlayerList::Player> players;
@@ -429,8 +440,12 @@ void JoinJamView::timerCallback()
                        true, true, true });
 
         for (int i = 0; i < processor.getNumberRemotePeers(); ++i)
+        {
+            const float syncMs = processor.getRemotePeerLoopSyncDelayMs (i);
             players.add ({ processor.getRemotePeerUserName (i), false,
-                           processor.getRemotePeerConnected (i), processor.getRemotePeerRecvActive (i) });
+                           processor.getRemotePeerConnected (i), processor.getRemotePeerRecvActive (i),
+                           syncMs >= 0.0f ? roundToInt (syncMs / 100.0f) : -1 });
+        }
 
         playerList->setPlayers (players);
         muteMicButton.setButtonText (muteMicButton.getToggleState() ? TRANS ("Mic muted") : TRANS ("Mute my mic"));

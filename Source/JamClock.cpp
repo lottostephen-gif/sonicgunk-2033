@@ -43,6 +43,7 @@ void JamClock::advance (double blockStartSec, int numSamples, double sampleRate)
 
     blockBpm = s.bpm;
     blockBeatsPerBar = jmax (1, s.beatsPerBar);
+    blockLoopSyncBars = jmax (0, s.loopSyncBars);
     beatsPerSample = s.bpm / 60.0 / sampleRate;
 
     const double target = (blockStartSec - s.anchorLocalSec) * s.bpm / 60.0;
