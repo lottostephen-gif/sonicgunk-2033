@@ -4,7 +4,7 @@ Live jamming over the internet with your friends, in one app. Pick a name, type 
 
 Sonicgunk 2033 is a fork of [SonoBus](https://github.com/sonosaurus/sonobus) by Jesse Chappell, rebuilt around a simpler front screen and built-in instruments. It's free and open source under the GPL-3.
 
-> **Status:** early (0.1). Windows only for now; Mac is planned.
+> **Status:** early (0.2). Windows only for now; Mac is planned.
 
 ## Download
 
@@ -33,6 +33,14 @@ Play from a MIDI keyboard, or click the on-screen keys and use your computer key
 
 If a big patch crackles, press **Freeze**. It locks the patch and runs it with a small safety buffer, which adds up to about 11 ms of delay to the synth only.
 
+## Shared tempo and the Loop Station
+
+Press **Loops** to open the Loop Station.
+
+- **Shared tempo:** set the BPM and beats per bar, then press **Start tempo**. Everyone in the jam follows the same bar grid, adjusted for each player's network delay. Whoever starts or changes the tempo leads, and changes land on the next bar line. **Click** turns on a metronome only you hear, and the built-in synth follows the tempo too.
+- **Loops:** each of the four tracks has one big button. Press **Record**: it starts on the next bar, and starts the tempo if none is running. Press it again and the loop is cut to whole bars and starts playing. **Overdub** adds layers, **Undo** removes the last one, **Stop/Play** switch at the next bar, and **Clear** empties the track. Keys **1-4** work the big buttons.
+- Loops record what you play (your mic, guitar or built-in synth) and play back into your sound, so the whole jam hears them. A loop only plays at the tempo it was recorded at: changing the tempo stops it until the tempo is set back.
+
 ## Building from source (Windows)
 
 You need Visual Studio 2022 with **Desktop development with C++**, plus Git.
@@ -59,10 +67,11 @@ GitHub Actions builds the installer on every push. Pushing a tag like `v0.1.0` a
 
 1. ~~Simple Join Jam screen~~
 2. ~~Built-in instruments (VST3 hosting, Surge XT, Cardinal, Freeze)~~
-3. Shared tempo: the leader sets the BPM and everyone's click lands on the same downbeat; Cardinal follows the clock.
+3. ~~Shared tempo and Loop Station~~
 4. Loop-sync mode (NINJAM-style), chord charts and a shared setlist.
-5. Built-in AI helper for "why can't I hear Mike?"-type questions.
-6. Video.
+5. A timeline to arrange and edit recordings of the jam (the "DAW" half).
+6. Built-in AI helper for "why can't I hear Mike?"-type questions.
+7. Video.
 
 ## Credits and licenses
 
