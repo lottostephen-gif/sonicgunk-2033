@@ -5978,8 +5978,7 @@ PopupMenu SonobusAudioProcessorEditor::SonobusMenuBarModel::getMenuForIndex (int
             retval.addSeparator();
             retval.addCommandItem (&parent.commandManager, SonobusCommands::SaveSetupFile);
 
-            retval.addSeparator();
-            retval.addCommandItem (&parent.commandManager, SonobusCommands::CheckForNewVersion);
+            // Sonicgunk 2033: SonoBus update check removed (see AutoUpdater.cpp)
 
 #if (JUCE_WINDOWS || JUCE_LINUX)
             retval.addCommandItem (&parent.commandManager, SonobusCommands::ShowOptions);

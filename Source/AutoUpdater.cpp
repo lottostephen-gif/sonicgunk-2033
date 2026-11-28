@@ -47,6 +47,12 @@ LatestVersionCheckerAndUpdater::~LatestVersionCheckerAndUpdater()
 
 void LatestVersionCheckerAndUpdater::checkForNewVersion (bool showAlerts)
 {
+    // Sonicgunk 2033: never contact the SonoBus update server. Its releases are
+    // newer-numbered than ours and would replace this app with stock SonoBus.
+    // This stays off until we have our own update feed.
+    ignoreUnused (showAlerts);
+    return;
+
     if (! isThreadRunning())
     {
         showAlertWindows = showAlerts;
