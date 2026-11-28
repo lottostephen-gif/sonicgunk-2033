@@ -27,6 +27,9 @@ public:
     std::function<void()> onLeave;
     std::function<void()> onAdvanced;
     std::function<void()> onAudioSetup;
+    std::function<void()> onChat;
+    std::function<bool()> isChatOpen;
+    std::function<bool()> hasUnreadChat;
     std::function<AudioDeviceManager*()> getAudioDeviceManager;
 
     void setUserName (const String& name);
@@ -84,6 +87,7 @@ private:
     std::unique_ptr<PlayerList> playerList;
     TextButton muteMicButton { "Mute my mic" };
     TextButton leaveButton { "Leave jam" };
+    TextButton chatButton { "Chat" };
     std::unique_ptr<AudioProcessorValueTreeState::ButtonAttachment> muteAttachment;
 
     // always

@@ -1281,6 +1281,17 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mJoinJamView->onLeave = [this]() { leaveJamFromJoinJam(); };
         mJoinJamView->onAdvanced = [this]() { showJoinJam(false); };
         mJoinJamView->onAudioSetup = [this]() { showSettings(true); };
+        mJoinJamView->onChat = [this]() {
+            // no window resizing here: Join Jam makes room for the panel itself
+            const bool show = !mChatView->isVisible();
+            showChatPanel(show, false);
+            if (show) {
+                mChatView->setFocusToChat();
+            }
+            resized();
+        };
+        mJoinJamView->isChatOpen = [this]() { return mChatView->isVisible(); };
+        mJoinJamView->hasUnreadChat = [this]() { return mChatView->haveNewSinceLastView(); };
         addAndMakeVisible(mJoinJamView.get());
 
         mSimpleViewButton = std::make_unique<TextButton>(TRANS("Simple"));
@@ -3854,6 +3865,16 @@ void SonobusAudioProcessorEditor::showJoinJam(bool show)
     // Hide the full UI while Join Jam covers it, so nothing behind it can hold
     // keyboard focus (SonoBus focuses its Connect button, so Enter would open it).
     mTopLevelContainer->setVisible(!show);
+
+    // The chat panel lives in the full UI; while Join Jam shows, it sits on top of
+    // Join Jam instead (same panel, same messages), and goes back for Advanced.
+    if (show) {
+        addChildComponent(mChatView.get());
+        mChatView->toFront(false);
+    } else {
+        mTopLevelContainer->addChildComponent(mChatView.get());
+    }
+    resized();
     if (show && mConnectView->isVisible()) {
         showConnectPopup(false);
     }
@@ -4578,8 +4599,12 @@ void SonobusAudioProcessorEditor::resized()
     mainBox.performLayout(mainBounds);
 
     if (mJoinJamView) {
-        // cover everything below the menu bar
-        mJoinJamView->setBounds(getLocalBounds().withTrimmedTop(mMenuBar ? menuHeight : 0));
+        // cover everything below the menu bar, leaving room on the right for chat
+        auto jjArea = getLocalBounds().withTrimmedTop(mMenuBar ? menuHeight : 0);
+        if (mShowJoinJam && mChatView->isVisible()) {
+            mChatView->setBounds(jjArea.removeFromRight(jmin(chatwidth, jjArea.getWidth() / 2)));
+        }
+        mJoinJamView->setBounds(jjArea);
         // sits over the (truncated) title label in the full UI's top bar
         auto titleBounds = getLocalArea(mTitleLabel->getParentComponent(), mTitleLabel->getBounds());
         mSimpleViewButton->setBounds(titleBounds.withSizeKeepingCentre(titleBounds.getWidth(), jmin(titleBounds.getHeight(), 34)));

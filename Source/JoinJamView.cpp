@@ -194,6 +194,11 @@ JoinJamView::JoinJamView (SonobusAudioProcessor& proc) : processor (proc)
     leaveButton.addListener (this);
     addChildComponent (leaveButton);
 
+    styleButton (chatButton, SC::panelHi, SC::cyan);
+    chatButton.setTooltip (TRANS ("Text chat with everyone in the jam"));
+    chatButton.addListener (this);
+    addChildComponent (chatButton);
+
     statusLabel.setFont (Sonicgunk::uiFont (16.0f));
     statusLabel.setJustificationType (Justification::centred);
     statusLabel.setColour (Label::textColourId, SC::cyan);
@@ -348,7 +353,8 @@ void JoinJamView::setState (State newState)
         c->setVisible (lobbyish);
 
     for (Component* c : { (Component*) &inJamLabel, (Component*) &roomCodeLabel, (Component*) &copyCodeButton,
-                          (Component*) playerList.get(), (Component*) &muteMicButton, (Component*) &leaveButton })
+                          (Component*) playerList.get(), (Component*) &muteMicButton, (Component*) &leaveButton,
+                          (Component*) &chatButton })
         c->setVisible (! lobbyish);
 
     bool joining = state == State::joining;
@@ -449,6 +455,11 @@ void JoinJamView::timerCallback()
 
         playerList->setPlayers (players);
         muteMicButton.setButtonText (muteMicButton.getToggleState() ? TRANS ("Mic muted") : TRANS ("Mute my mic"));
+
+        const bool chatOpen = isChatOpen && isChatOpen();
+        const bool unread = ! chatOpen && hasUnreadChat && hasUnreadChat();
+        chatButton.setButtonText (chatOpen ? TRANS ("Close chat") : unread ? TRANS ("Chat (new)") : TRANS ("Chat"));
+        styleButton (chatButton, unread ? SC::yellow : SC::panelHi, unread ? SC::onYellow : SC::cyan);
     }
 
     if (ticks % tickHz == 0)
@@ -473,6 +484,10 @@ void JoinJamView::buttonClicked (Button* b)
     {
         SystemClipboard::copyTextToClipboard (roomCodeLabel.getText());
         setStatus (TRANS ("Code copied. Text it to your friends."), SC::yellow);
+    }
+    else if (b == &chatButton)
+    {
+        if (onChat) onChat();
     }
     else if (b == &leaveButton)
     {
@@ -570,18 +585,22 @@ void JoinJamView::resized()
     titleArea = area.removeFromTop (84);
     area.removeFromTop (14);
 
-    // footer: status line, then audio info + buttons
-    auto footer = area.removeFromBottom (44);
-    advancedButton.setBounds (footer.removeFromRight (100).reduced (0, 4));
-    footer.removeFromRight (8);
-    audioSetupButton.setBounds (footer.removeFromRight (112).reduced (0, 4));
-    footer.removeFromRight (8);
-    instrumentButton.setBounds (footer.removeFromRight (112).reduced (0, 4));
-    footer.removeFromRight (8);
-    loopsButton.setBounds (footer.removeFromRight (78).reduced (0, 4));
-    footer.removeFromRight (8);
-    studioButton.setBounds (footer.removeFromRight (84).reduced (0, 4));
-    footer.removeFromRight (8);
+    // footer buttons, right-aligned; shrink together when the screen is narrow
+    // (e.g. with the chat panel open)
+    {
+        auto footer = area.removeFromBottom (44);
+        const std::pair<TextButton*, int> buttons[] = { { &studioButton, 84 }, { &loopsButton, 78 }, { &instrumentButton, 112 },
+                                                        { &audioSetupButton, 112 }, { &advancedButton, 100 } };
+        constexpr int gap = 8;
+        int wanted = 0;
+        for (auto& b : buttons) wanted += b.second + gap;
+        const float scale = jmin (1.0f, (float) footer.getWidth() / (float) wanted);
+        for (int i = (int) std::size (buttons) - 1; i >= 0; --i)
+        {
+            buttons[i].first->setBounds (footer.removeFromRight (roundToInt (buttons[i].second * scale)).reduced (0, 4));
+            footer.removeFromRight (roundToInt (gap * scale));
+        }
+    }
     // the audio device gets its own line above the buttons
     audioLabel.setBounds (area.removeFromBottom (18));
 
@@ -612,9 +631,13 @@ void JoinJamView::resized()
         roomCodeLabel.setBounds (codeRow);
         card.removeFromTop (12);
 
+        // Mute | Chat | Leave, sharing the row when it's narrow
         auto bottom = card.removeFromBottom (52);
-        leaveButton.setBounds (bottom.removeFromRight (150));
-        bottom.removeFromRight (12);
+        const int side = jmin (140, (bottom.getWidth() - 20) / 3);
+        leaveButton.setBounds (bottom.removeFromRight (side));
+        bottom.removeFromRight (10);
+        chatButton.setBounds (bottom.removeFromRight (side));
+        bottom.removeFromRight (10);
         muteMicButton.setBounds (bottom);
         card.removeFromBottom (14);
 
