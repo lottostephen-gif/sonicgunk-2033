@@ -6,6 +6,7 @@
 #include <JuceHeader.h>
 #include "SonobusPluginProcessor.h"
 #include "SonicgunkLookAndFeel.h"
+#include "InstrumentWindow.h"
 
 // The simple front door of Sonicgunk 2033: type a name and a room code (or start
 // a new jam) and press one big button. Once in, it shows who is there, a mic mute
@@ -85,6 +86,8 @@ private:
 
     // always
     Label statusLabel, audioLabel;
+    TextButton instrumentButton { "Instrument" };
+    std::unique_ptr<InstrumentWindow> instrumentWindow;
     TextButton audioSetupButton { "Audio setup" };
     TextButton advancedButton { "Advanced" };
 

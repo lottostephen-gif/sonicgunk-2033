@@ -6916,8 +6916,10 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     DBG("Prepare to play: SR " <<  sampleRate << "  prevrate: " << mPrevSampleRate <<  "  blocksize: " <<  samplesPerBlock << "  totinch: " << getTotalNumInputChannels() << "  mbinch: " << getMainBusNumInputChannels() << "  outch: " << getMainBusNumOutputChannels());
     DBG("  numinbuses: " << getBusCount(true) << "  numoutbuses: " << getBusCount(false));
 
-    const ScopedReadLock sl (mCoreLock);        
-    
+    mInstrumentHost.prepare(sampleRate, samplesPerBlock);
+
+    const ScopedReadLock sl (mCoreLock);
+
     mMetronome->setSampleRate(sampleRate);
     mMainReverb->setSampleRate(sampleRate);
     mMReverb.setSampleRate(sampleRate);
@@ -7175,6 +7177,7 @@ void SonobusAudioProcessor::releaseResources()
     // spare memory, etc.
     mTransportSource.releaseResources();
     soundboardChannelProcessor->releaseResources();
+    mInstrumentHost.release();
 }
 
 #ifndef JucePlugin_PreferredChannelConfigurations
@@ -7456,6 +7459,22 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
 
     uint64_t t = aoo_osctime_get();
+
+    // Sonicgunk 2033: play the built-in instrument into the first input group, so it
+    // is metered, monitored, recorded and sent to the jam like a mic or guitar.
+    const AudioBuffer<float> * synthOut = mInstrumentHost.process(numSamples, midiMessages);
+    if (auto * synth = synthOut) {
+        const auto & grp = mInputChannelGroups[0].params;
+        const int start = grp.chanStartIndex;
+        if (grp.numChannels >= 2 && start + 1 < buffer.getNumChannels()) {
+            buffer.addFrom(start, 0, *synth, 0, 0, numSamples);
+            buffer.addFrom(start + 1, 0, *synth, 1, 0, numSamples);
+        }
+        else if (start < buffer.getNumChannels()) {
+            buffer.addFrom(start, 0, *synth, 0, 0, numSamples, 0.5f);
+            buffer.addFrom(start, 0, *synth, 1, 0, numSamples, 0.5f);
+        }
+    }
 
     // meter input pre everything
     inputMeterSource.measureBlock (buffer, 0, numSamples);
@@ -8250,6 +8269,17 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         mMetChannelGroup.processMonitor(metBuffer, 0, buffer, dstch, dstcnt, numSamples, fgain);
     }
 
+
+    // Sonicgunk 2033: let players hear their own instrument. Input monitoring is
+    // off by default in the standalone app, so when it's off, the synth goes
+    // straight to the outputs (still under the main Out Level below). When it's on,
+    // the synth is already heard through the monitored input, so don't double it.
+    if (synthOut != nullptr && drynow < 0.001f && mainBusOutputChannels > 0) {
+        buffer.addFrom(0, 0, *synthOut, 0, 0, numSamples);
+        if (mainBusOutputChannels > 1) {
+            buffer.addFrom(1, 0, *synthOut, 1, 0, numSamples);
+        }
+    }
 
     // apply wet (output) gain to original buf, main bus only
     if (fabsf(wetnow - mLastWet) > 0.00001) {

@@ -195,6 +195,11 @@ JoinJamView::JoinJamView (SonobusAudioProcessor& proc) : processor (proc)
     audioLabel.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (audioLabel);
 
+    styleButton (instrumentButton, SC::panelHi, SC::yellow);
+    instrumentButton.setTooltip (TRANS ("Play a built-in synth into the jam"));
+    instrumentButton.addListener (this);
+    addAndMakeVisible (instrumentButton);
+
     styleButton (audioSetupButton, SC::panelHi, SC::cyan);
     audioSetupButton.addListener (this);
     addAndMakeVisible (audioSetupButton);
@@ -361,9 +366,11 @@ void JoinJamView::updateAudioLabel()
     auto ms = dev->getCurrentSampleRate() > 0
                 ? roundToInt (1000.0 * dev->getCurrentBufferSizeSamples() / dev->getCurrentSampleRate()) : 0;
 
-    String text = TRANS ("Audio: ") + dev->getName() + dot + type;
+    String text = dev->getName();
+    if (! dev->getName().containsIgnoreCase (type))
+        text << dot << type;
     if (ms > 0)
-        text << dot << ms << " ms buffer";
+        text << dot << ms << " ms";
 
     audioLabel.setColour (Label::textColourId, type == "ASIO" ? SC::muted : SC::muted.brighter (0.2f));
     audioLabel.setText (text, dontSendNotification);
@@ -443,6 +450,12 @@ void JoinJamView::buttonClicked (Button* b)
         if (onLeave) onLeave();
         setStatus (TRANS ("You left the jam."), SC::muted);
     }
+    else if (b == &instrumentButton)
+    {
+        if (instrumentWindow == nullptr)
+            instrumentWindow = std::make_unique<InstrumentWindow> (processor.getInstrumentHost());
+        instrumentWindow->showAndPick();
+    }
     else if (b == &audioSetupButton)
     {
         if (onAudioSetup) onAudioSetup();
@@ -516,10 +529,12 @@ void JoinJamView::resized()
 
     // footer: status line, then audio info + buttons
     auto footer = area.removeFromBottom (44);
-    advancedButton.setBounds (footer.removeFromRight (120).reduced (0, 4));
-    footer.removeFromRight (10);
-    audioSetupButton.setBounds (footer.removeFromRight (130).reduced (0, 4));
-    footer.removeFromRight (10);
+    advancedButton.setBounds (footer.removeFromRight (100).reduced (0, 4));
+    footer.removeFromRight (8);
+    audioSetupButton.setBounds (footer.removeFromRight (112).reduced (0, 4));
+    footer.removeFromRight (8);
+    instrumentButton.setBounds (footer.removeFromRight (112).reduced (0, 4));
+    footer.removeFromRight (8);
     audioLabel.setBounds (footer);
 
     area.removeFromBottom (6);

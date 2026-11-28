@@ -21,6 +21,7 @@
 #include "zitaRev.h"
 
 #include "SoundboardChannelProcessor.h"
+#include "InstrumentHost.h"
 
 typedef MVerb<float> MVerbFloat;
 
@@ -640,6 +641,9 @@ public:
 
     int getActiveSendChannelCount() const { return mActiveSendChannels; }
 
+    // Sonicgunk 2033: built-in VST3 instrument, mixed into the first input group
+    InstrumentHost & getInstrumentHost() { return mInstrumentHost; }
+
     foleys::LevelMeterSource & getInputMeterSource() { return inputMeterSource; }
     foleys::LevelMeterSource & getPostInputMeterSource() { return postinputMeterSource; }
     foleys::LevelMeterSource & getSendMeterSource() { return sendMeterSource; }
@@ -1072,6 +1076,8 @@ private:
     
     // top level meter sources
     foleys::LevelMeterSource inputMeterSource;
+
+    InstrumentHost mInstrumentHost;
     foleys::LevelMeterSource postinputMeterSource;
     foleys::LevelMeterSource sendMeterSource;
     foleys::LevelMeterSource outputMeterSource;

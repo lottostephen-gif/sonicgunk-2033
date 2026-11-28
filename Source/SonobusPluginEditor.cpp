@@ -1290,6 +1290,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mSimpleViewButton->setTooltip(TRANS("Back to the Join Jam screen"));
         mSimpleViewButton->onClick = [this]() { showJoinJam(true); };
         addChildComponent(mSimpleViewButton.get());
+
+        showJoinJam(true);
     }
 
     // over everything
@@ -3213,6 +3215,11 @@ void SonobusAudioProcessorEditor::showSuggestGroupView(bool show)
 
 void SonobusAudioProcessorEditor::showConnectPopup(bool flag)
 {
+    if (flag && mJoinJamView && mShowJoinJam) {
+        // asked for the full connect UI (e.g. from the menu): go to Advanced first
+        showJoinJam(false);
+    }
+
     if (flag) {
         mConnectView->toFront(true);
 
@@ -3843,6 +3850,13 @@ void SonobusAudioProcessorEditor::showJoinJam(bool show)
     mShowJoinJam = show;
     mJoinJamView->setVisible(show);
     mSimpleViewButton->setVisible(!show);
+
+    // Hide the full UI while Join Jam covers it, so nothing behind it can hold
+    // keyboard focus (SonoBus focuses its Connect button, so Enter would open it).
+    mTopLevelContainer->setVisible(!show);
+    if (show && mConnectView->isVisible()) {
+        showConnectPopup(false);
+    }
     if (!show) {
         // keep the way back above the full UI
         mSimpleViewButton->toFront(false);

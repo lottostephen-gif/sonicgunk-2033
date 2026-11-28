@@ -242,6 +242,10 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         ${PlatSourceFiles}
         Source/AutoUpdater.cpp
         Source/AutoUpdater.h
+        Source/InstrumentHost.cpp
+        Source/InstrumentHost.h
+        Source/InstrumentWindow.cpp
+        Source/InstrumentWindow.h
         Source/JoinJamView.cpp
         Source/JoinJamView.h
         Source/SonicgunkLookAndFeel.h
@@ -444,6 +448,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_PLUGINHOST_VST3=1
         JUCE_DISPLAY_SPLASH_SCREEN=0
         JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1
 	JUCE_USE_WINDOWS_MEDIA_FORMAT=1
