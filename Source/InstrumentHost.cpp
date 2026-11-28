@@ -29,6 +29,40 @@ private:
 };
 
 //==============================================================================
+Optional<AudioPlayHead::PositionInfo> InstrumentHost::JamPlayHead::getPosition() const
+{
+    PositionInfo info;
+    const double b = beat.load() + aheadBeats.load();
+    const int bpb = jmax (1, beatsPerBar.load());
+    const bool playing = running.load() && b >= 0.0;   // stopped during the count-in
+
+    info.setBpm (bpm.load());
+    info.setTimeSignature (TimeSignature { bpb, 4 });
+    info.setIsPlaying (playing);
+    info.setIsRecording (false);
+    info.setIsLooping (false);
+
+    const double ppq = jmax (0.0, b);
+    info.setPpqPosition (ppq);
+    info.setPpqPositionOfLastBarStart (std::floor (ppq / bpb) * bpb);
+    info.setBarCount ((int64) std::floor (ppq / bpb));
+
+    const double secs = ppq * 60.0 / jmax (1.0, bpm.load());
+    info.setTimeInSeconds (secs);
+    info.setTimeInSamples ((int64) (secs * sampleRate.load()));
+    return info;
+}
+
+void InstrumentHost::setTransport (bool running, double bpm, int beatsPerBar, double blockStartBeat, double beatsPerSample)
+{
+    playHead.running = running;
+    playHead.bpm = bpm;
+    playHead.beatsPerBar = beatsPerBar;
+    playHead.beat = blockStartBeat;
+    playHead.beatsPerSample = beatsPerSample;
+}
+
+//==============================================================================
 InstrumentHost::InstrumentHost()
 {
     formatManager.addFormat (new VST3PluginFormat());
@@ -82,6 +116,7 @@ String InstrumentHost::loadPlugin (const File& vst3File)
         newInstance->setChannelLayoutOfBus (true, 0, AudioChannelSet::disabled());
 
     newInstance->setNonRealtime (false);
+    newInstance->setPlayHead (&playHead);
     // createPluginInstance already prepared it; release first so the bus layout set
     // above is really applied (JUCE skips a repeat prepare at the same rate/size)
     newInstance->releaseResources();
@@ -323,6 +358,9 @@ void InstrumentHost::renderAhead()
             midiFifo.finishedRead (n1 + n2);
         }
 
+        // this chunk plays after everything already queued
+        playHead.aheadBeats = audioFifo.getNumReady() * playHead.beatsPerSample.load();
+
         auto start = Time::getHighResolutionTicks();
 
         AudioBuffer<float> block (pluginBuffer.getArrayOfWritePointers(), pluginBuffer.getNumChannels(), freezeChunk);
@@ -401,6 +439,7 @@ void InstrumentHost::prepare (double sampleRate, int maxBlockSize)
     const ScopedLock sl (swapLock);
     currentSampleRate = sampleRate;
     currentBlockSize = maxBlockSize;
+    playHead.sampleRate = sampleRate;
     prepared = true;
     resetFreezeQueues();
 
@@ -445,6 +484,7 @@ const AudioBuffer<float>* InstrumentHost::process (int numSamples, MidiBuffer& m
     }
     else
     {
+        playHead.aheadBeats = 0.0;
         auto start = Time::getHighResolutionTicks();
 
         AudioBuffer<float> block (pluginBuffer.getArrayOfWritePointers(), pluginBuffer.getNumChannels(), numSamples);

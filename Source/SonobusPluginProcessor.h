@@ -22,6 +22,8 @@
 
 #include "SoundboardChannelProcessor.h"
 #include "InstrumentHost.h"
+#include "JamClock.h"
+#include "LoopStation.h"
 
 typedef MVerb<float> MVerbFloat;
 
@@ -644,6 +646,13 @@ public:
     // Sonicgunk 2033: built-in VST3 instrument, mixed into the first input group
     InstrumentHost & getInstrumentHost() { return mInstrumentHost; }
 
+    // Sonicgunk 2033: shared jam tempo. setJamTempo makes us the leader and tells
+    // everyone; a tempo change takes effect at the next bar line.
+    JamClock & getJamClock() { return mJamClock; }
+    LoopStation & getLoopStation() { return mLoopStation; }
+    void setJamTempo(double bpm, int beatsPerBar, bool running);
+    bool isJamTempoLeader() const;
+
     foleys::LevelMeterSource & getInputMeterSource() { return inputMeterSource; }
     foleys::LevelMeterSource & getPostInputMeterSource() { return postinputMeterSource; }
     foleys::LevelMeterSource & getSendMeterSource() { return sendMeterSource; }
@@ -1078,6 +1087,12 @@ private:
     foleys::LevelMeterSource inputMeterSource;
 
     InstrumentHost mInstrumentHost;
+    JamClock mJamClock;
+    LoopStation mLoopStation;
+    AudioBuffer<float> mLoopOut;
+    void sendJamTempo(RemotePeer * peer);
+    void handleJamTempoMessage(RemotePeer * peer, bool running, double bpm, int beatsPerBar,
+                               uint64_t anchorTT, int revision, const String & leader);
     foleys::LevelMeterSource postinputMeterSource;
     foleys::LevelMeterSource sendMeterSource;
     foleys::LevelMeterSource outputMeterSource;

@@ -325,6 +325,10 @@ struct SonobusAudioProcessor::RemotePeer {
     float pingTime = 0.0f; // ms
     double lastSendPingTimeMs = -1;
     bool   gotNewStylePing = false;
+    // Sonicgunk 2033: estimated (their system clock - ours), from pings, for the shared tempo
+    double clockOffsetSec = 0.0;
+    double bestClockRttMs = 1e9;
+    bool   hasClockOffset = false;
     bool   haveSentFirstPeerInfo = false;
     stats::RunCumulantor1D  smoothPingTime; // ms
     stats::RunCumulantor1D  fillRatio;
@@ -2458,6 +2462,11 @@ void SonobusAudioProcessor::doReceiveData()
 #define SONOBUS_MSG_SUGGEST_GROUP_LEN 14
 #define SONOBUS_FULLMSG_SUGGEST_GROUP SONOBUS_MSG_DOMAIN SONOBUS_MSG_SUGGEST_GROUP
 
+// Sonicgunk 2033: shared jam tempo (stock SonoBus ignores it)
+#define SONOBUS_MSG_SGTEMPO "/sgtempo"
+#define SONOBUS_MSG_SGTEMPO_LEN 8
+#define SONOBUS_FULLMSG_SGTEMPO SONOBUS_MSG_DOMAIN SONOBUS_MSG_SGTEMPO
+
 
 enum {
     SONOBUS_MSGTYPE_UNKNOWN = 0,
@@ -2470,7 +2479,8 @@ enum {
     SONOBUS_MSGTYPE_LATINFO,
     SONOBUS_MSGTYPE_SUGGESTLAT,
     SONOBUS_MSGTYPE_BLOCKEDINFO,
-    SONOBUS_MSGTYPE_SUGGESTGROUP
+    SONOBUS_MSGTYPE_SUGGESTGROUP,
+    SONOBUS_MSGTYPE_SGTEMPO
 };
 
 static int32_t sonobusOscParsePattern(const char *msg, int32_t n, int32_t & rettype)
@@ -2551,6 +2561,13 @@ static int32_t sonobusOscParsePattern(const char *msg, int32_t n, int32_t & rett
             offset += SONOBUS_MSG_SUGGEST_GROUP_LEN;
             return offset;
         }
+        else if (n >= (offset + SONOBUS_MSG_SGTEMPO_LEN)
+            && !memcmp(msg + offset, SONOBUS_MSG_SGTEMPO, SONOBUS_MSG_SGTEMPO_LEN))
+        {
+            rettype = SONOBUS_MSGTYPE_SGTEMPO;
+            offset += SONOBUS_MSG_SGTEMPO_LEN;
+            return offset;
+        }
         else {
             return 0;
         }
@@ -2611,6 +2628,20 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
 
             handlePingEvent(endpoint, tt, tt2, tt3); // jlc
 
+        }
+        else if (type == SONOBUS_MSGTYPE_SGTEMPO) {
+            // args: i:running f:bpm i:beatsPerBar t:anchor(sender clock) i:revision s:leader
+            auto it = message.ArgumentsBegin();
+            bool running = (it++)->AsInt32() != 0;
+            double bpm = (it++)->AsFloat();
+            int bpb = (it++)->AsInt32();
+            uint64_t anchor = (it++)->AsTimeTag();
+            int rev = (it++)->AsInt32();
+            String leader (CharPointer_UTF8((it++)->AsString()));
+
+            const ScopedReadLock sl (mCoreLock);
+            RemotePeer * peer = findRemotePeer(endpoint, -1);
+            handleJamTempoMessage(peer, running, bpm, bpb, anchor, rev, leader);
         }
         else if (type == SONOBUS_MSGTYPE_PEERINFO) {
             // peerinfo message arguments:
@@ -3271,6 +3302,10 @@ void SonobusAudioProcessor::doSendData()
             if ( nowtimems > (remote->lastSendPingTimeMs + PEER_PING_INTERVAL_MS) ) {
                 sendPingEvent(remote);
                 remote->lastSendPingTimeMs = nowtimems;
+                // Sonicgunk 2033: the tempo leader keeps everyone (and late joiners) on the grid
+                if (isJamTempoLeader()) {
+                    sendJamTempo(remote);
+                }
                 if (!remote->haveSentFirstPeerInfo) {
                     sendRemotePeerInfoUpdate(-1, remote);
                     remote->haveSentFirstPeerInfo = true;
@@ -3399,6 +3434,95 @@ void SonobusAudioProcessor::handleEvents()
 
 }
 
+//==============================================================================
+// Sonicgunk 2033: shared jam tempo
+
+bool SonobusAudioProcessor::isJamTempoLeader() const
+{
+    auto s = mJamClock.getSettings();
+    return s.revision > 0 && s.leader == mCurrentUsername;
+}
+
+void SonobusAudioProcessor::sendJamTempo(RemotePeer * peer)
+{
+    auto s = mJamClock.getSettings();
+    if (s.revision <= 0) return;
+
+    char buf[AOO_MAXPACKETSIZE];
+    osc::OutboundPacketStream outmsg(buf, sizeof(buf));
+
+    try {
+        // args: i:running f:bpm i:beatsPerBar t:anchor(sender clock) i:revision s:leader
+        outmsg << osc::BeginMessage(SONOBUS_FULLMSG_SGTEMPO)
+        << (int32_t) (s.running ? 1 : 0)
+        << (float) s.bpm
+        << (int32_t) s.beatsPerBar
+        << osc::TimeTag(aoo_osctime_fromseconds(s.anchorLocalSec))
+        << (int32_t) s.revision
+        << s.leader.toRawUTF8()
+        << osc::EndMessage;
+    }
+    catch (const osc::Exception& e){
+        DBG("exception in tempo message construction: " << e.what());
+        return;
+    }
+
+    sendPeerMessage(peer, outmsg.Data(), (int32_t) outmsg.Size());
+}
+
+void SonobusAudioProcessor::setJamTempo(double bpm, int beatsPerBar, bool running)
+{
+    auto cur = mJamClock.getSettings();
+    const double now = aoo_osctime_toseconds(aoo_osctime_get());
+
+    JamClock::Settings s;
+    s.running = running;
+    s.bpm = jlimit(30.0, 300.0, bpm);
+    s.beatsPerBar = jlimit(1, 16, beatsPerBar);
+    s.revision = cur.revision + 1;
+    s.leader = mCurrentUsername.isNotEmpty() ? mCurrentUsername : String("me");
+
+    if (running && cur.running && cur.bpm > 0.0) {
+        // already going: switch over at the next bar line, so nobody loses the beat
+        const double beatNow = (now - cur.anchorLocalSec) * cur.bpm / 60.0;
+        const double nextBar = std::ceil((beatNow + 0.25) / cur.beatsPerBar) * cur.beatsPerBar;
+        s.anchorLocalSec = cur.anchorLocalSec + nextBar * 60.0 / cur.bpm;
+    }
+    else {
+        // starting: beat 1 in about a second, so the message reaches everyone first
+        s.anchorLocalSec = now + 1.0;
+    }
+
+    mJamClock.setSettings(s);
+
+    const ScopedReadLock sl (mCoreLock);
+    for (auto * peer : mRemotePeers) {
+        sendJamTempo(peer);
+    }
+}
+
+void SonobusAudioProcessor::handleJamTempoMessage(RemotePeer * peer, bool running, double bpm, int beatsPerBar,
+                                                 uint64_t anchorTT, int revision, const String & leader)
+{
+    auto cur = mJamClock.getSettings();
+
+    const bool newer = revision > cur.revision
+        || (revision == cur.revision && leader == cur.leader)
+        || (revision == cur.revision && leader > cur.leader);   // tie-break two simultaneous changes
+    if (!newer) return;
+
+    JamClock::Settings s;
+    s.running = running;
+    s.bpm = jlimit(30.0, 300.0, bpm);
+    s.beatsPerBar = jlimit(1, 16, beatsPerBar);
+    s.revision = revision;
+    s.leader = leader;
+    // their clock -> ours
+    s.anchorLocalSec = aoo_osctime_toseconds(anchorTT) - (peer && peer->hasClockOffset ? peer->clockOffsetSec : 0.0);
+
+    mJamClock.setSettings(s);
+}
+
 void SonobusAudioProcessor::sendPingEvent(RemotePeer * peer)
 {
 
@@ -3449,6 +3573,23 @@ void SonobusAudioProcessor::handlePingEvent(EndpointState * endpoint, uint64_t t
     }
 
     peer->gotNewStylePing = true;
+
+    // Sonicgunk 2033: clock offset (their clock - ours), assuming the ping took
+    // equally long each way. Pings with the shortest round trip are the most
+    // accurate, so lean on those; let the best-RTT reference slowly expire.
+    if (rtt > 0.0 && rtt < 1000.0) {
+        const double offset = (diff1 - rtt * 0.5) * 0.001;
+        peer->bestClockRttMs = jmin (peer->bestClockRttMs * 1.05, peer->bestClockRttMs + 5.0);
+        if (!peer->hasClockOffset) {
+            peer->clockOffsetSec = offset;
+            peer->bestClockRttMs = rtt;
+            peer->hasClockOffset = true;
+        }
+        else if (rtt <= peer->bestClockRttMs * 1.25) {
+            peer->clockOffsetSec += (offset - peer->clockOffsetSec) * 0.3;
+            peer->bestClockRttMs = jmin (peer->bestClockRttMs, rtt);
+        }
+    }
 }
 
 
@@ -6917,6 +7058,8 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     DBG("  numinbuses: " << getBusCount(true) << "  numoutbuses: " << getBusCount(false));
 
     mInstrumentHost.prepare(sampleRate, samplesPerBlock);
+    mLoopStation.prepare(sampleRate, samplesPerBlock);
+    mLoopOut.setSize(2, jmax(samplesPerBlock, 4096), false, true, false);
 
     const ScopedReadLock sl (mCoreLock);
 
@@ -7460,19 +7603,42 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     uint64_t t = aoo_osctime_get();
 
+    // Sonicgunk 2033: where this block sits on the jam's shared bar grid
+    mJamClock.advance(aoo_osctime_toseconds(t), numSamples, getSampleRate());
+
     // Sonicgunk 2033: play the built-in instrument into the first input group, so it
     // is metered, monitored, recorded and sent to the jam like a mic or guitar.
+    mInstrumentHost.setTransport(mJamClock.isRunning(), mJamClock.isRunning() ? mJamClock.getBpm() : mMetTempo.get(),
+                                 mJamClock.getBeatsPerBar(), mJamClock.getBlockStartBeat(), mJamClock.getBeatsPerSample());
     const AudioBuffer<float> * synthOut = mInstrumentHost.process(numSamples, midiMessages);
-    if (auto * synth = synthOut) {
+
+    // adds a stereo buffer into the first input group (stereo, or summed to mono)
+    auto addToFirstInputGroup = [&](const AudioBuffer<float> & src) {
         const auto & grp = mInputChannelGroups[0].params;
         const int start = grp.chanStartIndex;
         if (grp.numChannels >= 2 && start + 1 < buffer.getNumChannels()) {
-            buffer.addFrom(start, 0, *synth, 0, 0, numSamples);
-            buffer.addFrom(start + 1, 0, *synth, 1, 0, numSamples);
+            buffer.addFrom(start, 0, src, 0, 0, numSamples);
+            buffer.addFrom(start + 1, 0, src, 1, 0, numSamples);
         }
         else if (start < buffer.getNumChannels()) {
-            buffer.addFrom(start, 0, *synth, 0, 0, numSamples, 0.5f);
-            buffer.addFrom(start, 0, *synth, 1, 0, numSamples, 0.5f);
+            buffer.addFrom(start, 0, src, 0, 0, numSamples, 0.5f);
+            buffer.addFrom(start, 0, src, 1, 0, numSamples, 0.5f);
+        }
+    };
+
+    if (synthOut != nullptr) {
+        addToFirstInputGroup(*synthOut);
+    }
+
+    // Sonicgunk 2033: Loop Station. It records what you're playing right now (the
+    // first input group, synth included), then its loops are added to that group
+    // so the jam hears them like live playing. Loops never record each other.
+    bool loopsOut = false;
+    if (numSamples <= mLoopOut.getNumSamples()) {
+        const auto & grp = mInputChannelGroups[0].params;
+        loopsOut = mLoopStation.process(mJamClock, buffer, grp.chanStartIndex, grp.numChannels, numSamples, mLoopOut);
+        if (loopsOut) {
+            addToFirstInputGroup(mLoopOut);
         }
     }
 
@@ -7731,18 +7897,34 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
             mMetronome->setGain(0.0f);
         }
     }
+    // Sonicgunk 2033: when the jam has a shared tempo, the click follows its bar grid
+    const bool jamclock = mJamClock.isRunning();
+    if (jamclock) {
+        mettempo = mJamClock.getBpm();
+        if (fabs(mettempo - mMetTempo.get()) > 0.001) {
+            mMetTempo = mettempo;
+            mTempoParameter->setValueNotifyingHost(mTempoParameter->convertTo0to1(mettempo));
+        }
+        if (mMetronome->getBeatsPerBar() != mJamClock.getBeatsPerBar()) {
+            mMetronome->setBeatsPerBar(mJamClock.getBeatsPerBar());
+        }
+    }
+
     if (mLastMetEnabled || metenabled) {
         metBuffer.clear(0, numSamples);
         mMetronome->setGain(metgain);
         mMetronome->setTempo(mettempo);
         double beattime = 0.0;
-        if (syncmethost && hostPlaying && rposInfo->getPpqPosition()) {
+        if (jamclock) {
+            beattime = mJamClock.getBlockStartBeat();
+        }
+        else if (syncmethost && hostPlaying && rposInfo->getPpqPosition()) {
             beattime = *rposInfo->getPpqPosition();
         }
         else if (syncmetplayback && mTransportSource.isPlaying()) {
             beattime = (mettempo / 60.0) * transportPos;
         }
-        mMetronome->processMix(numSamples, metBuffer.getWritePointer(0), metBuffer.getWritePointer(mainBusOutputChannels > 1 ? 1 : 0), beattime, !syncmet);
+        mMetronome->processMix(numSamples, metBuffer.getWritePointer(0), metBuffer.getWritePointer(mainBusOutputChannels > 1 ? 1 : 0), beattime, !(syncmet || jamclock));
 
         //
 
@@ -8274,10 +8456,15 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     // off by default in the standalone app, so when it's off, the synth goes
     // straight to the outputs (still under the main Out Level below). When it's on,
     // the synth is already heard through the monitored input, so don't double it.
-    if (synthOut != nullptr && drynow < 0.001f && mainBusOutputChannels > 0) {
-        buffer.addFrom(0, 0, *synthOut, 0, 0, numSamples);
-        if (mainBusOutputChannels > 1) {
-            buffer.addFrom(1, 0, *synthOut, 1, 0, numSamples);
+    // (the same goes for the Loop Station's loops)
+    if (drynow < 0.001f && mainBusOutputChannels > 0) {
+        const AudioBuffer<float> * loopSrc = loopsOut ? &mLoopOut : nullptr;
+        for (const AudioBuffer<float> * src : std::initializer_list<const AudioBuffer<float> *> { synthOut, loopSrc }) {
+            if (src == nullptr) continue;
+            buffer.addFrom(0, 0, *src, 0, 0, numSamples);
+            if (mainBusOutputChannels > 1) {
+                buffer.addFrom(1, 0, *src, 1, 0, numSamples);
+            }
         }
     }
 

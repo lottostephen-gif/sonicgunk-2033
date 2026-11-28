@@ -70,6 +70,10 @@ public:
     static Array<File> findAvailablePlugins();
 
     //== audio thread
+    // The jam's tempo and position for this block, passed to the instrument as its
+    // host transport (so Cardinal's clocks and Surge's tempo-synced LFOs follow it).
+    void setTransport (bool running, double bpm, int beatsPerBar, double blockStartBeat, double beatsPerSample);
+
     void prepare (double sampleRate, int maxBlockSize);
     void release();
 
@@ -79,6 +83,18 @@ public:
 
 private:
     std::unique_ptr<AudioPluginInstance> takeInstance();
+
+    //== transport given to the instrument
+    class JamPlayHead : public AudioPlayHead
+    {
+    public:
+        Optional<PositionInfo> getPosition() const override;
+        std::atomic<bool> running { false };
+        std::atomic<double> bpm { 120.0 }, beat { 0.0 }, beatsPerSample { 0.0 }, sampleRate { 48000.0 };
+        std::atomic<int> beatsPerBar { 4 };
+        std::atomic<double> aheadBeats { 0.0 };   // set by the freeze thread while rendering ahead
+    };
+    JamPlayHead playHead;
 
     //== freeze
     class RenderThread;

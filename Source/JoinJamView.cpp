@@ -195,6 +195,11 @@ JoinJamView::JoinJamView (SonobusAudioProcessor& proc) : processor (proc)
     audioLabel.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (audioLabel);
 
+    styleButton (loopsButton, SC::panelHi, SC::yellow);
+    loopsButton.setTooltip (TRANS ("Loop Station and the jam's shared tempo"));
+    loopsButton.addListener (this);
+    addAndMakeVisible (loopsButton);
+
     styleButton (instrumentButton, SC::panelHi, SC::yellow);
     instrumentButton.setTooltip (TRANS ("Play a built-in synth into the jam"));
     instrumentButton.addListener (this);
@@ -408,6 +413,12 @@ void JoinJamView::timerCallback()
         auto code = codeForGroupName (group);
         roomCodeLabel.setText (code.isNotEmpty() ? formatCode (code) : group, dontSendNotification);
 
+        auto tempo = processor.getJamClock().getSettings();
+        String header = TRANS ("YOU'RE IN THE JAM") + dot + TRANS ("ROOM");
+        if (tempo.running)
+            header << dot << roundToInt (tempo.bpm) << " BPM  " << tempo.beatsPerBar << "/4";
+        inJamLabel.setText (header, dontSendNotification);
+
         Array<PlayerList::Player> players;
         players.add ({ processor.getCurrentUsername().isNotEmpty() ? processor.getCurrentUsername() : getUserName(),
                        true, true, true });
@@ -449,6 +460,12 @@ void JoinJamView::buttonClicked (Button* b)
         setState (State::lobby);
         if (onLeave) onLeave();
         setStatus (TRANS ("You left the jam."), SC::muted);
+    }
+    else if (b == &loopsButton)
+    {
+        if (loopWindow == nullptr)
+            loopWindow = std::make_unique<LoopStationWindow> (processor);
+        loopWindow->showAndFocus();
     }
     else if (b == &instrumentButton)
     {
@@ -534,6 +551,8 @@ void JoinJamView::resized()
     audioSetupButton.setBounds (footer.removeFromRight (112).reduced (0, 4));
     footer.removeFromRight (8);
     instrumentButton.setBounds (footer.removeFromRight (112).reduced (0, 4));
+    footer.removeFromRight (8);
+    loopsButton.setBounds (footer.removeFromRight (84).reduced (0, 4));
     footer.removeFromRight (8);
     audioLabel.setBounds (footer);
 
