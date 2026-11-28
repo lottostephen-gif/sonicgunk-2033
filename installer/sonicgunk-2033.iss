@@ -8,7 +8,7 @@
 ; with the bundled instruments in a Plugins folder next to the app.
 
 #ifndef AppVersion
-  #define AppVersion "0.3.0"
+  #define AppVersion "0.4.0"
 #endif
 
 #define AppName   "Sonicgunk 2033"

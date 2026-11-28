@@ -4,7 +4,7 @@ Live jamming over the internet with your friends, in one app. Pick a name, type 
 
 Sonicgunk 2033 is a fork of [SonoBus](https://github.com/sonosaurus/sonobus) by Jesse Chappell, rebuilt around a simpler front screen and built-in instruments. It's free and open source under the GPL-3.
 
-> **Status:** early (0.3). Windows only for now; Mac is planned.
+> **Status:** early (0.4). Windows only for now; Mac is planned.
 
 ## Download
 
@@ -41,6 +41,14 @@ Press **Loops** to open the Loop Station.
 - **Loops:** each of the four tracks has one big button. Press **Record**: it starts on the next bar, and starts the tempo if none is running. Press it again and the loop is cut to whole bars and starts playing. **Overdub** adds layers, **Undo** removes the last one, **Stop/Play** switch at the next bar, and **Clear** empties the track. Keys **1-4** work the big buttons.
 - Loops record what you play (your mic, guitar or built-in synth) and play back into your sound, so the whole jam hears them. A loop only plays at the tempo it was recorded at: changing the tempo stops it until the tempo is set back.
 
+## Loop-sync: play in time across any distance
+
+Network delay means you hear your friends a little late, which makes tight playing hard. In the Loop Station, the **Sync** button switches on loop-sync for the whole jam: you hear everyone exactly **1, 2 or 4 bars late**, landing on the beat with you, however far away they are. You still hear yourself, your loops and the click live. It works best for grooves and jams that repeat, and each player's row on the Join Jam screen shows how far behind you hear them. Talking is delayed too, so turn Sync off between songs to chat.
+
+## Chat
+
+Once you're in a jam, **Chat** opens text chat with everyone in the room (or privately with one person). The button turns yellow and says **Chat (new)** when someone has written.
+
 ## Studio: arrange a song live
 
 Press **Studio** to build a song from everyone's loops. The song is a row of sections (Intro, Verse, Chorus...), and each row is one player's loop track. Light up a cell to play that loop in that section. Click a section name to rename it, change its length, duplicate, move or delete it, and use **Add section** for more.
@@ -75,7 +83,7 @@ GitHub Actions builds the installer on every push. Pushing a tag like `v0.1.0` a
 2. ~~Built-in instruments (VST3 hosting, Surge XT, Cardinal, Freeze)~~
 3. ~~Shared tempo and Loop Station~~
 4. ~~Studio: arrange a song from everyone's loops, live~~
-5. Loop-sync mode (NINJAM-style), chord charts and a shared setlist.
+5. ~~Loop-sync mode (NINJAM-style)~~ and chat; next: chord charts and a shared setlist.
 6. Built-in AI helper for "why can't I hear Mike?"-type questions.
 7. Video.
 
