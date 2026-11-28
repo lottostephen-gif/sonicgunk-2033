@@ -9,13 +9,35 @@ namespace
     int bufferSamplesFor (int blockSize) { return jmax (blockSize, 4096); }
 }
 
+//==============================================================================
+class InstrumentHost::RenderThread : public Thread
+{
+public:
+    explicit RenderThread (InstrumentHost& h) : Thread ("Sonicgunk instrument"), host (h) {}
+
+    void run() override
+    {
+        while (! threadShouldExit())
+        {
+            host.renderAhead();
+            wait (5);   // woken early by the audio thread after each block
+        }
+    }
+
+private:
+    InstrumentHost& host;
+};
+
+//==============================================================================
 InstrumentHost::InstrumentHost()
 {
     formatManager.addFormat (new VST3PluginFormat());
+    renderThread = std::make_unique<RenderThread> (*this);
 }
 
 InstrumentHost::~InstrumentHost()
 {
+    renderThread->stopThread (2000);
     removeAllChangeListeners();
     onAboutToUnload = nullptr;
     unload();
@@ -72,6 +94,7 @@ String InstrumentHost::loadPlugin (const File& vst3File)
 
     std::unique_ptr<AudioPluginInstance> old;
     {
+        const ScopedLock rl (renderLock);
         const ScopedLock sl (swapLock);
         old = std::move (instance);
         instance = std::move (newInstance);
@@ -79,6 +102,7 @@ String InstrumentHost::loadPlugin (const File& vst3File)
         stereoOut.setSize (2, bufferSamplesFor (bs), false, true, false);
         loadedFile = vst3File;
         keyboardState.reset();
+        resetFreezeQueues();
     }
 
     if (old != nullptr)
@@ -128,6 +152,7 @@ namespace
 {
     const Identifier fileProp ("file");
     const Identifier pluginStateProp ("pluginState");
+    const Identifier frozenProp ("frozen");
 }
 
 ValueTree InstrumentHost::getStateTree() const
@@ -143,6 +168,7 @@ ValueTree InstrumentHost::getStateTree() const
         instance->getStateInformation (data);
         if (data.getSize() > 0)
             tree.setProperty (pluginStateProp, data.toBase64Encoding(), nullptr);
+        tree.setProperty (frozenProp, isFrozen(), nullptr);
     }
 
     return tree;
@@ -183,14 +209,22 @@ void InstrumentHost::restoreFromStateTree (const ValueTree& tree)
 
     MemoryBlock data;
     if (instance != nullptr && data.fromBase64Encoding (tree.getProperty (pluginStateProp).toString()) && data.getSize() > 0)
+    {
+        // don't let the render thread run the plugin while its state is replaced
+        const ScopedLock rl (renderLock);
         instance->setStateInformation (data.getData(), (int) data.getSize());
+    }
+
+    setFrozen ((bool) tree.getProperty (frozenProp, false));
 }
 
 std::unique_ptr<AudioPluginInstance> InstrumentHost::takeInstance()
 {
+    const ScopedLock rl (renderLock);
     const ScopedLock sl (swapLock);
     loadedFile = File();
     cpuLoad = 0.0f;
+    resetFreezeQueues();
     return std::move (instance);
 }
 
@@ -198,6 +232,8 @@ void InstrumentHost::unload()
 {
     if (instance == nullptr)
         return;
+
+    setFrozen (false);
 
     if (onAboutToUnload)
         onAboutToUnload();
@@ -216,25 +252,171 @@ String InstrumentHost::getName() const
 }
 
 //==============================================================================
+void InstrumentHost::setFrozen (bool shouldBeFrozen)
+{
+    if (shouldBeFrozen && instance == nullptr)
+        shouldBeFrozen = false;
+
+    if (frozen.load() == shouldBeFrozen)
+        return;
+
+    {
+        const ScopedLock rl (renderLock);
+        const ScopedLock sl (swapLock);
+        frozen = shouldBeFrozen;
+        resetFreezeQueues();
+        keyboardState.allNotesOff (0);   // don't leave notes hanging across the switch
+    }
+
+    if (shouldBeFrozen)
+        renderThread->startThread (Thread::Priority::highest);
+    else
+        renderThread->stopThread (2000);
+
+    sendChangeMessage();
+}
+
+int InstrumentHost::freezeTargetFill() const
+{
+    // one device block plus one chunk of headroom
+    return jmin (ringCapacity - freezeChunk, currentBlockSize + freezeChunk);
+}
+
+int InstrumentHost::getFreezeLatencyMs() const
+{
+    // Compared with playing live: after each block is played, one chunk of rendered
+    // audio is still queued ahead of a new note, and a note can wait up to one
+    // chunk to be picked up by the render thread.
+    const int extraSamples = 2 * freezeChunk;
+    return currentSampleRate > 0.0 ? roundToInt (1000.0 * extraSamples / currentSampleRate) : 0;
+}
+
+void InstrumentHost::resetFreezeQueues()
+{
+    audioFifo.reset();
+    midiFifo.reset();
+    priming = true;
+    dropouts = 0;
+}
+
+void InstrumentHost::renderAhead()
+{
+    const ScopedLock rl (renderLock);
+
+    if (! frozen.load() || instance == nullptr || ! prepared)
+        return;
+
+    const int target = freezeTargetFill();
+    const auto outChans = instance->getTotalNumOutputChannels();
+
+    while (audioFifo.getNumReady() < target && audioFifo.getFreeSpace() >= freezeChunk
+           && ! renderThread->threadShouldExit())
+    {
+        // everything played since the last chunk starts this chunk (at most ~5 ms late)
+        renderMidi.clear();
+        {
+            int s1, n1, s2, n2;
+            const int count = midiFifo.getNumReady();
+            midiFifo.prepareToRead (count, s1, n1, s2, n2);
+            for (int i = 0; i < n1; ++i) renderMidi.addEvent (midiQueue[(size_t) (s1 + i)].bytes, midiQueue[(size_t) (s1 + i)].size, 0);
+            for (int i = 0; i < n2; ++i) renderMidi.addEvent (midiQueue[(size_t) (s2 + i)].bytes, midiQueue[(size_t) (s2 + i)].size, 0);
+            midiFifo.finishedRead (n1 + n2);
+        }
+
+        auto start = Time::getHighResolutionTicks();
+
+        AudioBuffer<float> block (pluginBuffer.getArrayOfWritePointers(), pluginBuffer.getNumChannels(), freezeChunk);
+        block.clear();
+        instance->processBlock (block, renderMidi);
+
+        auto elapsedSec = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - start);
+        cpuLoad = (float) (elapsedSec / (freezeChunk / currentSampleRate));
+
+        int s1, n1, s2, n2;
+        audioFifo.prepareToWrite (freezeChunk, s1, n1, s2, n2);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const int src = outChans <= 0 ? -1 : jmin (ch, outChans - 1);
+            if (src < 0)
+            {
+                if (n1 > 0) ring.clear (ch, s1, n1);
+                if (n2 > 0) ring.clear (ch, s2, n2);
+            }
+            else
+            {
+                if (n1 > 0) ring.copyFrom (ch, s1, block, src, 0, n1);
+                if (n2 > 0) ring.copyFrom (ch, s2, block, src, n1, n2);
+            }
+        }
+        audioFifo.finishedWrite (n1 + n2);
+    }
+}
+
+const AudioBuffer<float>* InstrumentHost::processFrozen (int numSamples, MidiBuffer& midi)
+{
+    // queue this block's notes for the render thread (3-byte messages only)
+    for (const auto meta : midi)
+    {
+        if (meta.numBytes > 3 || midiFifo.getFreeSpace() < 1)
+            continue;
+        int s1, n1, s2, n2;
+        midiFifo.prepareToWrite (1, s1, n1, s2, n2);
+        auto& q = midiQueue[(size_t) (n1 > 0 ? s1 : s2)];
+        q.size = (uint8) meta.numBytes;
+        std::memcpy (q.bytes, meta.data, (size_t) meta.numBytes);
+        midiFifo.finishedWrite (1);
+    }
+    midi.clear();
+
+    stereoOut.clear (0, numSamples);
+
+    const int ready = audioFifo.getNumReady();
+    if (priming && ready >= freezeTargetFill() - freezeChunk)
+        priming = false;   // enough audio queued up to start playing it
+
+    if (! priming)
+    {
+        const int toRead = jmin (numSamples, ready);
+        int s1, n1, s2, n2;
+        audioFifo.prepareToRead (toRead, s1, n1, s2, n2);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            if (n1 > 0) stereoOut.copyFrom (ch, 0, ring, ch, s1, n1);
+            if (n2 > 0) stereoOut.copyFrom (ch, n1, ring, ch, s2, n2);
+        }
+        audioFifo.finishedRead (n1 + n2);
+
+        if (toRead < numSamples)
+            ++dropouts;
+    }
+
+    renderThread->notify();
+    return &stereoOut;
+}
+
+//==============================================================================
 void InstrumentHost::prepare (double sampleRate, int maxBlockSize)
 {
+    const ScopedLock rl (renderLock);
     const ScopedLock sl (swapLock);
     currentSampleRate = sampleRate;
     currentBlockSize = maxBlockSize;
     prepared = true;
+    resetFreezeQueues();
 
     if (instance != nullptr)
     {
         instance->releaseResources();
         instance->prepareToPlay (sampleRate, maxBlockSize);
         auto chans = jmax (2, instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels());
-        pluginBuffer.setSize (chans, bufferSamplesFor (maxBlockSize), false, true, false);
+        pluginBuffer.setSize (chans, jmax (bufferSamplesFor (maxBlockSize), freezeChunk), false, true, false);
         stereoOut.setSize (2, bufferSamplesFor (maxBlockSize), false, true, false);
     }
 }
 
 void InstrumentHost::release()
 {
+    const ScopedLock rl (renderLock);
     const ScopedLock sl (swapLock);
     prepared = false;
     if (instance != nullptr)
@@ -255,32 +437,43 @@ const AudioBuffer<float>* InstrumentHost::process (int numSamples, MidiBuffer& m
     // add notes played on the on-screen / computer keyboard
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
-    auto start = Time::getHighResolutionTicks();
+    const AudioBuffer<float>* result = nullptr;
 
-    AudioBuffer<float> block (pluginBuffer.getArrayOfWritePointers(), pluginBuffer.getNumChannels(), numSamples);
-    block.clear();
-    instance->processBlock (block, midi);
-    midi.clear();
-
-    auto outChans = instance->getTotalNumOutputChannels();
-    if (outChans <= 0)
+    if (frozen.load())
     {
-        stereoOut.clear (0, numSamples);
+        result = processFrozen (numSamples, midi);
     }
     else
     {
-        stereoOut.copyFrom (0, 0, block, 0, 0, numSamples);
-        stereoOut.copyFrom (1, 0, block, outChans > 1 ? 1 : 0, 0, numSamples);
+        auto start = Time::getHighResolutionTicks();
+
+        AudioBuffer<float> block (pluginBuffer.getArrayOfWritePointers(), pluginBuffer.getNumChannels(), numSamples);
+        block.clear();
+        instance->processBlock (block, midi);
+        midi.clear();
+
+        auto outChans = instance->getTotalNumOutputChannels();
+        if (outChans <= 0)
+        {
+            stereoOut.clear (0, numSamples);
+        }
+        else
+        {
+            stereoOut.copyFrom (0, 0, block, 0, 0, numSamples);
+            stereoOut.copyFrom (1, 0, block, outChans > 1 ? 1 : 0, 0, numSamples);
+        }
+
+        auto elapsedSec = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - start);
+        auto blockSec = numSamples / currentSampleRate;
+        if (blockSec > 0.0)
+            cpuLoad = (float) (elapsedSec / blockSec);
+
+        result = &stereoOut;
     }
 
     auto peak = jmax (stereoOut.getMagnitude (0, 0, numSamples), stereoOut.getMagnitude (1, 0, numSamples));
     if (peak > outPeak.load())
         outPeak = peak;
 
-    auto elapsedSec = Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - start);
-    auto blockSec = numSamples / currentSampleRate;
-    if (blockSec > 0.0)
-        cpuLoad = (float) (elapsedSec / blockSec);
-
-    return &stereoOut;
+    return result;
 }

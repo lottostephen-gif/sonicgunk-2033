@@ -38,6 +38,21 @@ public:
     // Highest output sample (linear) since the last call.
     float getAndResetPeak() { return outPeak.exchange (0.0f); }
 
+    // Freeze: the patch is locked (the window closes its editor and won't switch
+    // instruments) and the instrument renders on its own high-priority thread a
+    // little ahead of the audio, so a CPU spike in a big patch uses up that headroom
+    // instead of crackling. Costs a few ms of latency on the instrument only.
+    // Message thread only.
+    void setFrozen (bool shouldBeFrozen);
+    bool isFrozen() const { return frozen.load(); }
+
+    // Extra latency freezing adds, at the current sample rate and block size.
+    int getFreezeLatencyMs() const;
+
+    // Times the audio had to play silence because the instrument thread fell
+    // behind while frozen (counts since freezing).
+    int getFreezeDropouts() const { return dropouts.load(); }
+
     // Called before the instance is destroyed or replaced, e.g. to close its editor.
     std::function<void()> onAboutToUnload;
 
@@ -65,10 +80,35 @@ public:
 private:
     std::unique_ptr<AudioPluginInstance> takeInstance();
 
+    //== freeze
+    class RenderThread;
+    const AudioBuffer<float>* processFrozen (int numSamples, MidiBuffer& midi);   // audio thread, swapLock held
+    void renderAhead();      // render thread
+    void resetFreezeQueues(); // both locks held
+    int freezeTargetFill() const;
+
+    struct QueuedMidi { uint8 bytes[3]; uint8 size; };
+    static constexpr int freezeChunk = 256;          // samples rendered per step
+    static constexpr int ringCapacity = 16384;
+    static constexpr int midiCapacity = 2048;
+
+    std::atomic<bool> frozen { false };
+    std::atomic<int> dropouts { 0 };
+    bool priming = true;   // audio thread only, reset under both locks
+    AbstractFifo audioFifo { ringCapacity };
+    AudioBuffer<float> ring { 2, ringCapacity };
+    AbstractFifo midiFifo { midiCapacity };
+    std::vector<QueuedMidi> midiQueue = std::vector<QueuedMidi> (midiCapacity);
+    MidiBuffer renderMidi;
+    std::unique_ptr<RenderThread> renderThread;
+
     AudioPluginFormatManager formatManager;
     std::unique_ptr<AudioPluginInstance> instance;
     File loadedFile;
 
+    // Lock order: renderLock, then swapLock. The audio thread only try-locks
+    // swapLock; the render thread only takes renderLock, so audio never waits on it.
+    CriticalSection renderLock;
     CriticalSection swapLock;
     double currentSampleRate = 48000.0;
     int currentBlockSize = 512;

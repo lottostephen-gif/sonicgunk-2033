@@ -10,8 +10,9 @@ namespace
     constexpr int headerH = 60;
     constexpr int keyboardH = 96;
     constexpr int hintH = 26;
-    constexpr int minW = 640;
+    constexpr int minW = 860;
     constexpr int emptyH = 220;
+    constexpr int frozenH = 200;
 
     void styleButton (TextButton& b, Colour bg, Colour text)
     {
@@ -60,6 +61,15 @@ public:
         styleButton (removeButton, SC::panelHi, SC::red);
         removeButton.onClick = [this] { host.unload(); };   // the change message refreshes us
         addAndMakeVisible (removeButton);
+
+        freezeButton.setTooltip (TRANS ("Locks the patch and runs it with a safety buffer, so big patches don't crackle"));
+        freezeButton.onClick = [this] { host.setFrozen (! host.isFrozen()); };   // change message refreshes us
+        addAndMakeVisible (freezeButton);
+
+        frozenLabel.setFont (Sonicgunk::uiFont (17.0f));
+        frozenLabel.setColour (Label::textColourId, SC::ink);
+        frozenLabel.setJustificationType (Justification::centred);
+        addChildComponent (frozenLabel);
 
         emptyLabel.setFont (Sonicgunk::uiFont (17.0f));
         emptyLabel.setColour (Label::textColourId, SC::muted);
@@ -179,7 +189,18 @@ private:
     {
         clearEditor();
 
-        if (auto* inst = host.getInstance())
+        const bool frozen = host.isFrozen();
+
+        if (auto* inst = host.getInstance(); inst != nullptr && frozen)
+        {
+            // frozen: no editor (saves CPU, and the patch can't be changed)
+            nameLabel.setText (host.getName(), dontSendNotification);
+            frozenLabel.setText (TRANS ("FROZEN. The patch is locked and runs with a safety buffer so it won't crackle.")
+                                     + "\n" + TRANS ("Adds up to ") + String (host.getFreezeLatencyMs())
+                                     + TRANS (" ms of delay to this instrument only. Unfreeze to edit or change it."),
+                                 dontSendNotification);
+        }
+        else if (inst != nullptr)
         {
             nameLabel.setText (host.getName(), dontSendNotification);
             editor.reset (inst->hasEditor() ? inst->createEditorIfNeeded() : nullptr);
@@ -223,6 +244,12 @@ private:
         loadButton.setVisible (host.isLoaded());   // when empty, the body lists the choices
         removeButton.setVisible (host.isLoaded());
         testButton.setVisible (host.isLoaded());
+        freezeButton.setVisible (host.isLoaded());
+        loadButton.setEnabled (! frozen);          // locked while frozen
+        removeButton.setEnabled (! frozen);
+        freezeButton.setButtonText (frozen ? TRANS ("Unfreeze") : TRANS ("Freeze"));
+        styleButton (freezeButton, frozen ? SC::yellow : SC::panelHi, frozen ? SC::onYellow : SC::cyan);
+        frozenLabel.setVisible (frozen && host.isLoaded());
         emptyLabel.setVisible (! host.isLoaded());
         updateSize();
         resized();   // header layout depends on which buttons are visible
@@ -232,7 +259,9 @@ private:
     void updateSize()
     {
         int w = minW, bodyH = jmax (emptyH, 70 + choiceButtons.size() * (choiceH + 8));
-        if (editor != nullptr)
+        if (host.isFrozen())
+            bodyH = frozenH;
+        else if (editor != nullptr)
         {
             w = jmax (minW, editor->getWidth());
             bodyH = editor->getHeight();
@@ -272,8 +301,13 @@ private:
         smoothed = jmax (load, (smoothed * 3 + load) / 4);   // rise fast, fall slowly
         Colour c = smoothed < 50 ? SC::muted : smoothed < 80 ? SC::yellow : SC::red;
         String text = "CPU " + String (smoothed) + "%";
-        if (smoothed >= 80)
-            text << "  - may crackle";
+        if (host.isFrozen() && host.getFreezeDropouts() > 0)
+        {
+            text << "  " << host.getFreezeDropouts() << " drop" << (host.getFreezeDropouts() == 1 ? "" : "s");
+            c = SC::red;
+        }
+        else if (smoothed >= 80)
+            text << (host.isFrozen() ? "" : "  - try Freeze");
         cpuLabel.setColour (Label::textColourId, c);
         cpuLabel.setText (text, dontSendNotification);
     }
@@ -301,6 +335,11 @@ private:
             testButton.setBounds (header.removeFromRight (110));
             header.removeFromRight (8);
         }
+        if (freezeButton.isVisible())
+        {
+            freezeButton.setBounds (header.removeFromRight (100));
+            header.removeFromRight (8);
+        }
         auto meters = header.removeFromRight (150);
         cpuLabel.setBounds (meters.removeFromTop (meters.getHeight() / 2));
         levelLabel.setBounds (meters);
@@ -311,6 +350,7 @@ private:
 
         if (editor != nullptr)
             editor->setTopLeftPosition (area.getX() + (area.getWidth() - editor->getWidth()) / 2, area.getY());
+        frozenLabel.setBounds (area.reduced (40, 20));
         auto body = area.reduced (30, 14);
         emptyLabel.setBounds (body.removeFromTop (40));
         body.removeFromTop (8);
@@ -327,8 +367,8 @@ private:
 
     InstrumentHost& host;
     Sonicgunk::LookAndFeel lnf;
-    Label nameLabel, cpuLabel, levelLabel, emptyLabel, hintLabel;
-    TextButton loadButton { "Load instrument" }, removeButton { "Remove" }, testButton { "Test sound" };
+    Label nameLabel, cpuLabel, levelLabel, emptyLabel, hintLabel, frozenLabel;
+    TextButton loadButton { "Load instrument" }, removeButton { "Remove" }, testButton { "Test sound" }, freezeButton { "Freeze" };
     MidiKeyboardComponent keyboard;
     std::unique_ptr<AudioProcessorEditor> editor;
     std::unique_ptr<FileChooser> chooser;
