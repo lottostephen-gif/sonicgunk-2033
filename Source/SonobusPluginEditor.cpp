@@ -1269,6 +1269,29 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
     addChildComponent(mConnectView.get());
 
+    // Sonicgunk 2033: Join Jam screen on top of the regular UI (standalone app only)
+    if (JUCEApplicationBase::isStandaloneApp()) {
+        mJoinJamView = std::make_unique<JoinJamView>(processor);
+        mJoinJamView->setUserName(currConnectionInfo.userName);
+        mJoinJamView->getAudioDeviceManager = [this]() { return getAudioDeviceManager ? getAudioDeviceManager() : nullptr; };
+        mJoinJamView->onJoin = [this](const AooServerConnectionInfo & info) {
+            connectWithInfo(info);
+            updateState();
+        };
+        mJoinJamView->onLeave = [this]() { leaveJamFromJoinJam(); };
+        mJoinJamView->onAdvanced = [this]() { showJoinJam(false); };
+        mJoinJamView->onAudioSetup = [this]() { showSettings(true); };
+        addAndMakeVisible(mJoinJamView.get());
+
+        mSimpleViewButton = std::make_unique<TextButton>(TRANS("Simple"));
+        mSimpleViewButton->setLookAndFeel(&sonicgunkLNF);
+        mSimpleViewButton->setColour(TextButton::buttonColourId, Sonicgunk::Colours::yellow);
+        mSimpleViewButton->setColour(TextButton::textColourOffId, Sonicgunk::Colours::onYellow);
+        mSimpleViewButton->setTooltip(TRANS("Back to the Join Jam screen"));
+        mSimpleViewButton->onClick = [this]() { showJoinJam(true); };
+        addChildComponent(mSimpleViewButton.get());
+    }
+
     // over everything
     addChildComponent(mDragDropBg.get());
 
@@ -3813,8 +3836,39 @@ void SonobusAudioProcessorEditor::parameterChanged (const String& pname, float n
     }
 }
 
+void SonobusAudioProcessorEditor::showJoinJam(bool show)
+{
+    if (!mJoinJamView) return;
+
+    mShowJoinJam = show;
+    mJoinJamView->setVisible(show);
+    mSimpleViewButton->setVisible(!show);
+    if (!show) {
+        // keep the way back above the full UI
+        mSimpleViewButton->toFront(false);
+    }
+}
+
+void SonobusAudioProcessorEditor::leaveJamFromJoinJam()
+{
+    // same as the main UI's Disconnect button
+    if (processor.isConnectedToServer()) {
+        if (processor.getWatchPublicGroups() && processor.getCurrentJoinedGroup().isNotEmpty()) {
+            processor.leaveServerGroup(processor.getCurrentJoinedGroup());
+        }
+        else {
+            processor.disconnectFromServer();
+        }
+    }
+    updateState();
+}
+
 void SonobusAudioProcessorEditor::updateServerStatusLabel(const String & mesg, bool mainonly)
 {
+    if (mJoinJamView) {
+        mJoinJamView->showServerMessage(mesg);
+    }
+
     const double fadeAfterSec = 5.0;
     //mMainStatusLabel->setText(mesg, dontSendNotification);
     //Desktop::getInstance().getAnimator().fadeIn(mMainStatusLabel.get(), 200);
@@ -4508,6 +4562,14 @@ void SonobusAudioProcessorEditor::resized()
     mTopLevelContainer->setBounds(getLocalBounds());
 
     mainBox.performLayout(mainBounds);
+
+    if (mJoinJamView) {
+        // cover everything below the menu bar
+        mJoinJamView->setBounds(getLocalBounds().withTrimmedTop(mMenuBar ? menuHeight : 0));
+        // sits over the (truncated) title label in the full UI's top bar
+        auto titleBounds = getLocalArea(mTitleLabel->getParentComponent(), mTitleLabel->getBounds());
+        mSimpleViewButton->setBounds(titleBounds.withSizeKeepingCentre(titleBounds.getWidth(), jmin(titleBounds.getHeight(), 34)));
+    }
 
 
     mChatEdgeResizer->setBounds(mChatView->getLocalBounds().withWidth(5));

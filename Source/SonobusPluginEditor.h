@@ -24,6 +24,7 @@
 #include "OptionsView.h"
 #include "ReverbView.h"
 #include "VDONinjaView.h"
+#include "JoinJamView.h"
 
 class RandomSentenceGenerator;
 class WaveformTransportComponent;
@@ -726,7 +727,15 @@ private:
     bool iaaConnected = false;
 
     File mSettingsFolder;
-    
+
+    // Sonicgunk 2033: the simple Join Jam front screen, over the full SonoBus UI.
+    // "Advanced" hides it; the "Simple view" button brings it back.
+    void showJoinJam (bool show);
+    void leaveJamFromJoinJam();
+    Sonicgunk::LookAndFeel sonicgunkLNF;
+    std::unique_ptr<TextButton> mSimpleViewButton;
+    std::unique_ptr<JoinJamView> mJoinJamView;
+    bool mShowJoinJam = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SonobusAudioProcessorEditor)
 };

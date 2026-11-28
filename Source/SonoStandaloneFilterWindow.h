@@ -130,6 +130,18 @@ public:
         deviceManager.setCurrentAudioDeviceType("ASIO", false);
 #endif
         setupAudioDevices (enableAudioInput, preferredDefaultDeviceName, options.get());
+#if JUCE_WINDOWS
+        // Sonicgunk 2033: if there's no ASIO driver (or it won't open), fall back to
+        // the lowest-latency Windows audio mode that works instead of staying silent.
+        // Low Latency Mode is shared, so other apps keep their sound.
+        if (deviceManager.getCurrentAudioDevice() == nullptr) {
+            for (auto* type : { "Windows Audio (Low Latency Mode)", "Windows Audio", "DirectSound" }) {
+                deviceManager.setCurrentAudioDeviceType (type, true);
+                if (deviceManager.getCurrentAudioDevice() != nullptr)
+                    break;
+            }
+        }
+#endif
         reloadPluginState();
         startPlaying();
 

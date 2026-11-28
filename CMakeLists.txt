@@ -242,6 +242,9 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         ${PlatSourceFiles}
         Source/AutoUpdater.cpp
         Source/AutoUpdater.h
+        Source/JoinJamView.cpp
+        Source/JoinJamView.h
+        Source/SonicgunkLookAndFeel.h
         Source/BeatToggleGrid.cpp
         Source/BeatToggleGrid.h
         Source/ChannelGroup.cpp
