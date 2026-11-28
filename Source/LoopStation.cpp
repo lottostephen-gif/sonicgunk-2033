@@ -40,6 +40,75 @@ void LoopStation::clearAll()
         clear (i);
 }
 
+void LoopStation::setArrangementPlan (const ArrangementPlan& p)
+{
+    const SpinLock::ScopedLockType sl (planLock);
+    pendingPlan = p;
+}
+
+//==============================================================================
+// audio thread: the song decides which tracks play, section by section
+
+void LoopStation::decideArrangementAtBar (int64 jamBar, std::array<int, numTracks>& actions)
+{
+    actions.fill (arrNone);
+    auto stopAll = [&actions] { actions.fill (arrStop); };
+
+    if (! plan.playing)
+    {
+        if (planWasPlaying)
+            stopAll();   // the song was stopped: stop on this bar line
+        planWasPlaying = false;
+        lastPlanSection = -2;
+        return;
+    }
+
+    planWasPlaying = true;
+
+    // find the section this bar is in
+    int total = 0;
+    for (int i = 0; i < plan.numSections; ++i)
+        total += jmax (1, plan.bars[(size_t) i]);
+
+    int section = -1, barInSection = 0;
+    if (total > 0 && jamBar >= plan.startBar)
+    {
+        int64 rel = jamBar - plan.startBar;
+        if (rel >= total && plan.repeat)
+            rel %= total;
+        if (rel < total)
+        {
+            for (int i = 0; i < plan.numSections; ++i)
+            {
+                const int b = jmax (1, plan.bars[(size_t) i]);
+                if (rel < b) { section = i; barInSection = (int) rel; break; }
+                rel -= b;
+            }
+        }
+    }
+
+    if (jamBar < plan.startBar)
+        return;   // waiting for the song to start
+
+    if (section < 0)
+    {
+        // past the end of a song that doesn't repeat
+        if (lastPlanSection != -1)
+            stopAll();
+        lastPlanSection = -1;
+        return;
+    }
+
+    // act at the start of each section (or straight away if we've just joined mid-section)
+    if (barInSection != 0 && section == lastPlanSection)
+        return;
+    lastPlanSection = section;
+
+    const uint8 mask = plan.masks[(size_t) section];
+    for (int k = 0; k < numTracks; ++k)
+        actions[(size_t) k] = ((mask >> k) & 1) ? (barInSection == 0 ? arrPlayFromTop : arrKeepPlaying) : arrStop;
+}
+
 //==============================================================================
 // audio thread
 
@@ -181,10 +250,23 @@ bool LoopStation::process (const JamClock& clock, const AudioBuffer<float>& inpu
     float* outL = out.getWritePointer (0);
     float* outR = out.getWritePointer (1);
 
+    // pick up the latest song arrangement, and apply it on this block's bar line
+    {
+        const SpinLock::ScopedTryLockType sl (planLock);
+        if (sl.isLocked())
+            plan = pendingPlan;
+    }
+    std::array<int, numTracks> songActions;
+    songActions.fill (arrNone);
+    if (barIdx >= 0)
+        decideArrangementAtBar ((int64) std::llround (nextBar / bpb), songActions);
+
     bool anySound = false;
 
-    for (auto& t : tracks)
+    for (int trackIndex = 0; trackIndex < numTracks; ++trackIndex)
     {
+        auto& t = tracks[(size_t) trackIndex];
+        const int songAction = songActions[(size_t) trackIndex];
         const int cmd = t.command.exchange (cmdNone, std::memory_order_acquire);
         if (cmd != cmdNone)
             applyCommand (t, cmd, clock);
@@ -275,6 +357,36 @@ bool LoopStation::process (const JamClock& clock, const AudioBuffer<float>& inpu
                     }
 
                     default: break;
+                }
+
+                // then the song arrangement, if it's playing: start/stop this track
+                const auto st = t.state.load();
+                const bool busyRecording = st == State::recording || st == State::finishingRecord || st == State::armedRecord;
+                const bool fitsTempo = std::abs (clock.getBpm() - t.recordedBpm.load()) < 0.01;
+                if (songAction != arrNone && t.lengthSamples > 0 && ! busyRecording)
+                {
+                    if (songAction == arrStop || ! fitsTempo)
+                    {
+                        if (isLooping (st) || st == State::armedPlay)
+                        {
+                            t.recordLayer = -1;
+                            t.state = State::stopped;
+                        }
+                    }
+                    else
+                    {
+                        if (st != State::overdubbing && st != State::finishingOverdub)
+                        {
+                            t.recordLayer = -1;
+                            t.state = State::playing;
+                        }
+                        if (songAction == arrPlayFromTop)
+                        {
+                            // each section starts its loops from the top
+                            t.loopStartBeat = nextBar;
+                            t.playPos = 0;
+                        }
+                    }
                 }
             }
 

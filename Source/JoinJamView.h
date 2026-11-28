@@ -8,6 +8,7 @@
 #include "SonicgunkLookAndFeel.h"
 #include "InstrumentWindow.h"
 #include "LoopStationWindow.h"
+#include "StudioWindow.h"
 
 // The simple front door of Sonicgunk 2033: type a name and a room code (or start
 // a new jam) and press one big button. Once in, it shows who is there, a mic mute
@@ -91,6 +92,8 @@ private:
     std::unique_ptr<InstrumentWindow> instrumentWindow;
     TextButton loopsButton { "Loops" };
     std::unique_ptr<LoopStationWindow> loopWindow;
+    TextButton studioButton { "Studio" };
+    std::unique_ptr<StudioWindow> studioWindow;
     TextButton audioSetupButton { "Audio setup" };
     TextButton advancedButton { "Advanced" };
 

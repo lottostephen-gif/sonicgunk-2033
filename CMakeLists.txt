@@ -246,6 +246,10 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/InstrumentHost.h
         Source/InstrumentWindow.cpp
         Source/InstrumentWindow.h
+        Source/Arrangement.cpp
+        Source/Arrangement.h
+        Source/StudioWindow.cpp
+        Source/StudioWindow.h
         Source/JamClock.cpp
         Source/JamClock.h
         Source/LoopStation.cpp

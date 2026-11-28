@@ -2462,10 +2462,14 @@ void SonobusAudioProcessor::doReceiveData()
 #define SONOBUS_MSG_SUGGEST_GROUP_LEN 14
 #define SONOBUS_FULLMSG_SUGGEST_GROUP SONOBUS_MSG_DOMAIN SONOBUS_MSG_SUGGEST_GROUP
 
-// Sonicgunk 2033: shared jam tempo (stock SonoBus ignores it)
+// Sonicgunk 2033: shared jam tempo and song arrangement (stock SonoBus ignores them)
 #define SONOBUS_MSG_SGTEMPO "/sgtempo"
 #define SONOBUS_MSG_SGTEMPO_LEN 8
 #define SONOBUS_FULLMSG_SGTEMPO SONOBUS_MSG_DOMAIN SONOBUS_MSG_SGTEMPO
+
+#define SONOBUS_MSG_SGARRANGE "/sgarrange"
+#define SONOBUS_MSG_SGARRANGE_LEN 10
+#define SONOBUS_FULLMSG_SGARRANGE SONOBUS_MSG_DOMAIN SONOBUS_MSG_SGARRANGE
 
 
 enum {
@@ -2480,7 +2484,8 @@ enum {
     SONOBUS_MSGTYPE_SUGGESTLAT,
     SONOBUS_MSGTYPE_BLOCKEDINFO,
     SONOBUS_MSGTYPE_SUGGESTGROUP,
-    SONOBUS_MSGTYPE_SGTEMPO
+    SONOBUS_MSGTYPE_SGTEMPO,
+    SONOBUS_MSGTYPE_SGARRANGE
 };
 
 static int32_t sonobusOscParsePattern(const char *msg, int32_t n, int32_t & rettype)
@@ -2568,6 +2573,13 @@ static int32_t sonobusOscParsePattern(const char *msg, int32_t n, int32_t & rett
             offset += SONOBUS_MSG_SGTEMPO_LEN;
             return offset;
         }
+        else if (n >= (offset + SONOBUS_MSG_SGARRANGE_LEN)
+            && !memcmp(msg + offset, SONOBUS_MSG_SGARRANGE, SONOBUS_MSG_SGARRANGE_LEN))
+        {
+            rettype = SONOBUS_MSGTYPE_SGARRANGE;
+            offset += SONOBUS_MSG_SGARRANGE_LEN;
+            return offset;
+        }
         else {
             return 0;
         }
@@ -2642,6 +2654,24 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             const ScopedReadLock sl (mCoreLock);
             RemotePeer * peer = findRemotePeer(endpoint, -1);
             handleJamTempoMessage(peer, running, bpm, bpb, anchor, rev, leader);
+        }
+        else if (type == SONOBUS_MSGTYPE_SGARRANGE) {
+            // args: b:arrangement JSON
+            auto it = message.ArgumentsBegin();
+            const void * data;
+            osc::osc_bundle_element_size_t size;
+            (it++)->AsBlob(data, size);
+
+            Arrangement incoming;
+            if (Arrangement::fromJson(String::createStringFromData(data, (int) size), incoming)) {
+                auto cur = getArrangement();
+                const bool newer = incoming.revision > cur.revision
+                    || (incoming.revision == cur.revision && incoming.editor == cur.editor && !(incoming.sections == cur.sections && incoming.playing == cur.playing))
+                    || (incoming.revision == cur.revision && incoming.editor > cur.editor);
+                if (newer) {
+                    storeArrangement(incoming);
+                }
+            }
         }
         else if (type == SONOBUS_MSGTYPE_PEERINFO) {
             // peerinfo message arguments:
@@ -3302,9 +3332,13 @@ void SonobusAudioProcessor::doSendData()
             if ( nowtimems > (remote->lastSendPingTimeMs + PEER_PING_INTERVAL_MS) ) {
                 sendPingEvent(remote);
                 remote->lastSendPingTimeMs = nowtimems;
-                // Sonicgunk 2033: the tempo leader keeps everyone (and late joiners) on the grid
+                // Sonicgunk 2033: the tempo leader keeps everyone (and late joiners) on the grid,
+                // and whoever edited the song last keeps everyone's copy current
                 if (isJamTempoLeader()) {
                     sendJamTempo(remote);
+                }
+                if (isArrangementEditor()) {
+                    sendArrangement(remote);
                 }
                 if (!remote->haveSentFirstPeerInfo) {
                     sendRemotePeerInfoUpdate(-1, remote);
@@ -3521,6 +3555,84 @@ void SonobusAudioProcessor::handleJamTempoMessage(RemotePeer * peer, bool runnin
     s.anchorLocalSec = aoo_osctime_toseconds(anchorTT) - (peer && peer->hasClockOffset ? peer->clockOffsetSec : 0.0);
 
     mJamClock.setSettings(s);
+}
+
+//==============================================================================
+// Sonicgunk 2033: shared song arrangement
+
+Arrangement SonobusAudioProcessor::getArrangement() const
+{
+    const ScopedLock sl (mArrangementLock);
+    return mArrangement;
+}
+
+bool SonobusAudioProcessor::isArrangementEditor() const
+{
+    const ScopedLock sl (mArrangementLock);
+    return mArrangement.revision > 0 && mArrangement.editor == mCurrentUsername;
+}
+
+void SonobusAudioProcessor::storeArrangement(const Arrangement & a)
+{
+    {
+        const ScopedLock sl (mArrangementLock);
+        mArrangement = a;
+    }
+
+    // reduce it to what our own four loop tracks do in each section
+    LoopStation::ArrangementPlan plan;
+    plan.playing = a.playing;
+    plan.repeat = a.repeat;
+    plan.startBar = a.startBar;
+    plan.numSections = jmin(a.sections.size(), LoopStation::ArrangementPlan::maxSections);
+    const String me = mCurrentUsername.isNotEmpty() ? mCurrentUsername : String("me");
+    for (int i = 0; i < plan.numSections; ++i) {
+        const auto & s = a.sections.getReference(i);
+        plan.bars[(size_t) i] = jmax(1, s.bars);
+        uint8 mask = 0;
+        for (int k = 0; k < LoopStation::numTracks; ++k) {
+            if (s.playing.contains(Arrangement::trackId(me, k))) {
+                mask |= (uint8) (1 << k);
+            }
+        }
+        plan.masks[(size_t) i] = mask;
+    }
+    mLoopStation.setArrangementPlan(plan);
+}
+
+void SonobusAudioProcessor::setArrangement(const Arrangement & arrangement)
+{
+    Arrangement a = arrangement;
+    a.revision = getArrangement().revision + 1;
+    a.editor = mCurrentUsername.isNotEmpty() ? mCurrentUsername : String("me");
+    storeArrangement(a);
+
+    const ScopedReadLock sl (mCoreLock);
+    for (auto * peer : mRemotePeers) {
+        sendArrangement(peer);
+    }
+}
+
+void SonobusAudioProcessor::sendArrangement(RemotePeer * peer)
+{
+    const auto json = getArrangement().toJson();
+    if (getArrangement().revision <= 0) return;
+
+    char buf[AOO_MAXPACKETSIZE];
+    osc::OutboundPacketStream outmsg(buf, sizeof(buf));
+
+    try {
+        outmsg << osc::BeginMessage(SONOBUS_FULLMSG_SGARRANGE)
+        << osc::Blob(json.toRawUTF8(), (osc::osc_bundle_element_size_t) json.getNumBytesAsUTF8())
+        << osc::EndMessage;
+    }
+    catch (const osc::Exception& e){
+        // too big for one packet (a very long song): it stays local
+        DBG("exception in arrangement message construction: " << e.what());
+        return;
+    }
+
+    sendPeerMessage(peer, outmsg.Data(), (int32_t) outmsg.Size());
 }
 
 void SonobusAudioProcessor::sendPingEvent(RemotePeer * peer)

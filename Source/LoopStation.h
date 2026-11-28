@@ -57,6 +57,22 @@ public:
     float getRecordedBpm (int track) const    { return tracks[(size_t) track].recordedBpm.load(); }
     bool  isFull (int track) const            { return getLayerCount (track) >= maxLayers; }
 
+    // The song arrangement, reduced to what this player's tracks do: per section,
+    // its length and which of our 4 tracks play (bit mask). While the song plays,
+    // tracks are started (from the top of the loop) or stopped at each section's
+    // first bar line. Message/network threads.
+    struct ArrangementPlan
+    {
+        static constexpr int maxSections = 64;
+        bool  playing = false;
+        bool  repeat = true;
+        int64 startBar = 0;
+        int   numSections = 0;
+        std::array<int, maxSections> bars {};
+        std::array<uint8, maxSections> masks {};
+    };
+    void setArrangementPlan (const ArrangementPlan& plan);
+
     //== audio thread
     void prepare (double sampleRate, int maxBlockSize);
 
@@ -96,7 +112,17 @@ private:
     void ensureLayer (Track& t, int index, int samples);   // message thread
     static int loopSamples (const Track& t) { return jmax (1, t.loopSamplesPublished.load()); }
 
+    // audio thread: what the song wants each track to do at this bar line
+    enum ArrangementAction { arrNone = 0, arrPlayFromTop, arrKeepPlaying, arrStop };
+    void decideArrangementAtBar (int64 jamBar, std::array<int, numTracks>& actions);
+
     std::array<Track, numTracks> tracks;
     double sampleRate = 48000.0;
+
+    SpinLock planLock;
+    ArrangementPlan pendingPlan;   // guarded by planLock
+    ArrangementPlan plan;          // audio thread copy
+    int lastPlanSection = -2;      // audio thread: section last applied (-1 = past the end)
+    bool planWasPlaying = false;
     std::atomic<int> maxFirstPassSamples { 48000 * 60 };
 };

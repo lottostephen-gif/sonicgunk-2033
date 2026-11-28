@@ -24,6 +24,7 @@
 #include "InstrumentHost.h"
 #include "JamClock.h"
 #include "LoopStation.h"
+#include "Arrangement.h"
 
 typedef MVerb<float> MVerbFloat;
 
@@ -650,6 +651,12 @@ public:
     // everyone; a tempo change takes effect at the next bar line.
     JamClock & getJamClock() { return mJamClock; }
     LoopStation & getLoopStation() { return mLoopStation; }
+
+    // Sonicgunk 2033: the shared song arrangement. setArrangement makes us its
+    // editor and tells everyone; each player's loops follow it.
+    Arrangement getArrangement() const;
+    void setArrangement(const Arrangement & arrangement);
+    bool isArrangementEditor() const;
     void setJamTempo(double bpm, int beatsPerBar, bool running);
     bool isJamTempoLeader() const;
 
@@ -1090,6 +1097,10 @@ private:
     JamClock mJamClock;
     LoopStation mLoopStation;
     AudioBuffer<float> mLoopOut;
+    CriticalSection mArrangementLock;
+    Arrangement mArrangement;
+    void sendArrangement(RemotePeer * peer);
+    void storeArrangement(const Arrangement & a);   // keeps it and updates our loops' plan
     void sendJamTempo(RemotePeer * peer);
     void handleJamTempoMessage(RemotePeer * peer, bool running, double bpm, int beatsPerBar,
                                uint64_t anchorTT, int revision, const String & leader);

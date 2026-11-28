@@ -195,6 +195,11 @@ JoinJamView::JoinJamView (SonobusAudioProcessor& proc) : processor (proc)
     audioLabel.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (audioLabel);
 
+    styleButton (studioButton, SC::panelHi, SC::yellow);
+    studioButton.setTooltip (TRANS ("Arrange a song from everyone's loops"));
+    studioButton.addListener (this);
+    addAndMakeVisible (studioButton);
+
     styleButton (loopsButton, SC::panelHi, SC::yellow);
     loopsButton.setTooltip (TRANS ("Loop Station and the jam's shared tempo"));
     loopsButton.addListener (this);
@@ -461,6 +466,12 @@ void JoinJamView::buttonClicked (Button* b)
         if (onLeave) onLeave();
         setStatus (TRANS ("You left the jam."), SC::muted);
     }
+    else if (b == &studioButton)
+    {
+        if (studioWindow == nullptr)
+            studioWindow = std::make_unique<StudioWindow> (processor);
+        studioWindow->showAndFocus();
+    }
     else if (b == &loopsButton)
     {
         if (loopWindow == nullptr)
@@ -552,11 +563,14 @@ void JoinJamView::resized()
     footer.removeFromRight (8);
     instrumentButton.setBounds (footer.removeFromRight (112).reduced (0, 4));
     footer.removeFromRight (8);
-    loopsButton.setBounds (footer.removeFromRight (84).reduced (0, 4));
+    loopsButton.setBounds (footer.removeFromRight (78).reduced (0, 4));
     footer.removeFromRight (8);
-    audioLabel.setBounds (footer);
+    studioButton.setBounds (footer.removeFromRight (84).reduced (0, 4));
+    footer.removeFromRight (8);
+    // the audio device gets its own line above the buttons
+    audioLabel.setBounds (area.removeFromBottom (18));
 
-    area.removeFromBottom (6);
+    area.removeFromBottom (4);
     statusLabel.setBounds (area.removeFromBottom (30));
     area.removeFromBottom (8);
 
