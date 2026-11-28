@@ -25,16 +25,45 @@ namespace Sonicgunk
         const juce::Colour onCyan   { 0xff041014 };
     }
 
-    // Interim fonts until Rajdhani / Chakra Petch are embedded: Bahnschrift ships
-    // with Windows 10/11 and has the same condensed, technical feel.
+    // Embedded fonts (SIL Open Font License 1.1, see fonts/OFL-*.txt):
+    // Rajdhani Bold for headings, Chakra Petch Regular / SemiBold for UI text.
+    // The typefaces are created once and shared.
+    //
+    // Both fonts have very tall line metrics (Rajdhani covers Devanagari, Chakra Petch
+    // covers Thai), and JUCE sizes a font by its full line height, so their Latin
+    // letters come out about half the size of a typical font. Each typeface gets a
+    // scale factor that makes a capital letter 70% of the requested height.
+    struct EmbeddedFace
+    {
+        juce::Typeface::Ptr typeface;
+        float scale = 1.0f;
+
+        EmbeddedFace (const void* data, int size)
+            : typeface (juce::Typeface::createSystemTypefaceFor (data, (size_t) size))
+        {
+            juce::GlyphArrangement ga;
+            ga.addLineOfText (juce::Font (typeface).withHeight (100.0f), "H", 0.0f, 0.0f);
+            juce::Path outline;   // ink of the letter, not its line box
+            ga.createPath (outline);
+            auto capHeight = outline.getBounds().getHeight();
+            if (capHeight > 1.0f)
+                scale = 70.0f / capHeight;
+        }
+
+        juce::Font withHeight (float height) const   { return juce::Font (typeface).withHeight (height * scale); }
+    };
+
     inline juce::Font headingFont (float height)
     {
-        return juce::Font ("Bahnschrift", height, juce::Font::bold);
+        static const EmbeddedFace face (BinaryData::RajdhaniBold_ttf, BinaryData::RajdhaniBold_ttfSize);
+        return face.withHeight (height);
     }
 
     inline juce::Font uiFont (float height, bool bold = false)
     {
-        return juce::Font ("Bahnschrift", height, bold ? juce::Font::bold : juce::Font::plain);
+        static const EmbeddedFace regular (BinaryData::ChakraPetchRegular_ttf, BinaryData::ChakraPetchRegular_ttfSize);
+        static const EmbeddedFace semibold (BinaryData::ChakraPetchSemiBold_ttf, BinaryData::ChakraPetchSemiBold_ttfSize);
+        return (bold ? semibold : regular).withHeight (height);
     }
 
     // Rectangle with the top-right and bottom-left corners cut off.
