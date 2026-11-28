@@ -8619,6 +8619,14 @@ void SonobusAudioProcessor::getStateInformationWithOptions(MemoryBlock& destData
         tempstate.removeChild(peerCacheTree, nullptr);
     }
 
+    // Sonicgunk 2033: remember the built-in instrument and its settings.
+    // (Plugin state must be read on the message thread, which is where the
+    //  standalone app saves its state.)
+    if (MessageManager::existsAndIsCurrentThread()) {
+        tempstate.removeChild(tempstate.getChildWithName(InstrumentHost::stateTreeType), nullptr);
+        tempstate.appendChild(mInstrumentHost.getStateTree(), nullptr);
+    }
+
     if (xmlformat) {
         stream.writeString(tempstate.toXmlString());
     }
@@ -8822,6 +8830,17 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
             }
 
             mFreshInit = false;
+        }
+
+        // Sonicgunk 2033: bring back the built-in instrument (message thread only)
+        ValueTree instTree = mState.state.getChildWithName(InstrumentHost::stateTreeType);
+        if (instTree.isValid()) {
+            auto copy = instTree.createCopy();
+            if (MessageManager::existsAndIsCurrentThread()) {
+                mInstrumentHost.restoreFromStateTree(copy);
+            } else {
+                MessageManager::callAsync([this, copy]() { mInstrumentHost.restoreFromStateTree(copy); });
+            }
         }
     }
 }

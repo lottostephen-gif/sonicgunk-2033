@@ -13,7 +13,7 @@
 // Threading: load/unload/getInstance on the message thread only;
 // prepare/release/process on the audio thread. A lock that the audio thread only
 // try-locks guards the swap, so loading never blocks audio for long.
-class InstrumentHost
+class InstrumentHost : public ChangeBroadcaster   // changes when an instrument is loaded or removed
 {
 public:
     InstrumentHost();
@@ -40,6 +40,12 @@ public:
 
     // Called before the instance is destroyed or replaced, e.g. to close its editor.
     std::function<void()> onAboutToUnload;
+
+    // Saved with the app's state so the instrument (and its sound settings) comes
+    // back on the next launch. Message thread only.
+    ValueTree getStateTree() const;
+    void restoreFromStateTree (const ValueTree& tree);
+    static const Identifier stateTreeType;
 
     //== audio thread
     void prepare (double sampleRate, int maxBlockSize);

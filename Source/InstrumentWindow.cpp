@@ -35,7 +35,8 @@ namespace
 //==============================================================================
 class InstrumentWindow::Panel : public Component,
                                 private Timer,
-                                private ComponentListener
+                                private ComponentListener,
+                                private ChangeListener
 {
 public:
     explicit Panel (InstrumentHost& h)
@@ -66,7 +67,7 @@ public:
         addAndMakeVisible (testButton);
 
         styleButton (removeButton, SC::panelHi, SC::red);
-        removeButton.onClick = [this] { host.unload(); refresh(); };
+        removeButton.onClick = [this] { host.unload(); };   // the change message refreshes us
         addAndMakeVisible (removeButton);
 
         emptyLabel.setFont (Sonicgunk::uiFont (17.0f));
@@ -91,6 +92,7 @@ public:
         addAndMakeVisible (hintLabel);
 
         host.onAboutToUnload = [this] { clearEditor(); };
+        host.addChangeListener (this);
 
         refresh();
         startTimerHz (4);
@@ -98,6 +100,7 @@ public:
 
     ~Panel() override
     {
+        host.removeChangeListener (this);
         host.onAboutToUnload = nullptr;
         clearEditor();
         setLookAndFeel (nullptr);
@@ -163,10 +166,14 @@ private:
 
         auto error = host.loadPlugin (f);
         if (error.isNotEmpty())
+        {
             AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, TRANS ("Couldn't load instrument"), error);
-
-        refresh();
+            refresh();
+        }
+        // on success the host's change message refreshes us
     }
+
+    void changeListenerCallback (ChangeBroadcaster*) override   { refresh(); }
 
     void clearEditor()
     {

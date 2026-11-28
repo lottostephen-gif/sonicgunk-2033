@@ -16,6 +16,8 @@ InstrumentHost::InstrumentHost()
 
 InstrumentHost::~InstrumentHost()
 {
+    removeAllChangeListeners();
+    onAboutToUnload = nullptr;
     unload();
 }
 
@@ -79,7 +81,64 @@ String InstrumentHost::loadPlugin (const File& vst3File)
     if (old != nullptr)
         old->releaseResources();
 
+    sendChangeMessage();
     return {};
+}
+
+//==============================================================================
+const Identifier InstrumentHost::stateTreeType ("SonicgunkInstrument");
+
+namespace
+{
+    const Identifier fileProp ("file");
+    const Identifier pluginStateProp ("pluginState");
+}
+
+ValueTree InstrumentHost::getStateTree() const
+{
+    ValueTree tree (stateTreeType);
+
+    // an empty file means "no instrument", so removing one is remembered too
+    tree.setProperty (fileProp, instance != nullptr ? loadedFile.getFullPathName() : String(), nullptr);
+
+    if (instance != nullptr)
+    {
+        MemoryBlock data;
+        instance->getStateInformation (data);
+        if (data.getSize() > 0)
+            tree.setProperty (pluginStateProp, data.toBase64Encoding(), nullptr);
+    }
+
+    return tree;
+}
+
+void InstrumentHost::restoreFromStateTree (const ValueTree& tree)
+{
+    if (! tree.hasType (stateTreeType))
+        return;
+
+    auto path = tree.getProperty (fileProp).toString();
+
+    if (path.isEmpty())
+    {
+        unload();
+        return;
+    }
+
+    File file (path);
+    if (file != loadedFile || instance == nullptr)
+    {
+        // a missing plugin (uninstalled or moved) just leaves the slot empty
+        if (! file.exists() || loadPlugin (file).isNotEmpty())
+        {
+            DBG ("Couldn't restore instrument " << path);
+            return;
+        }
+    }
+
+    MemoryBlock data;
+    if (instance != nullptr && data.fromBase64Encoding (tree.getProperty (pluginStateProp).toString()) && data.getSize() > 0)
+        instance->setStateInformation (data.getData(), (int) data.getSize());
 }
 
 std::unique_ptr<AudioPluginInstance> InstrumentHost::takeInstance()
@@ -100,6 +159,8 @@ void InstrumentHost::unload()
 
     if (auto old = takeInstance())
         old->releaseResources();
+
+    sendChangeMessage();
 }
 
 bool InstrumentHost::isLoaded() const   { return instance != nullptr; }
