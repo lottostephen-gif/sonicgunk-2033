@@ -4,7 +4,7 @@ Live jamming over the internet with your friends, in one app. Pick a name, type 
 
 Sonicgunk 2033 is a fork of [SonoBus](https://github.com/sonosaurus/sonobus) by Jesse Chappell, rebuilt around a simpler front screen and built-in instruments. It's free and open source under the GPL-3.
 
-> **Status:** early (0.2). Windows only for now; Mac is planned.
+> **Status:** early (0.3). Windows only for now; Mac is planned.
 
 ## Download
 
@@ -41,6 +41,12 @@ Press **Loops** to open the Loop Station.
 - **Loops:** each of the four tracks has one big button. Press **Record**: it starts on the next bar, and starts the tempo if none is running. Press it again and the loop is cut to whole bars and starts playing. **Overdub** adds layers, **Undo** removes the last one, **Stop/Play** switch at the next bar, and **Clear** empties the track. Keys **1-4** work the big buttons.
 - Loops record what you play (your mic, guitar or built-in synth) and play back into your sound, so the whole jam hears them. A loop only plays at the tempo it was recorded at: changing the tempo stops it until the tempo is set back.
 
+## Studio: arrange a song live
+
+Press **Studio** to build a song from everyone's loops. The song is a row of sections (Intro, Verse, Chorus...), and each row is one player's loop track. Light up a cell to play that loop in that section. Click a section name to rename it, change its length, duplicate, move or delete it, and use **Add section** for more.
+
+Press **Play song** and it starts on the next bar. At the start of every section, each player's loops start (from the top) or stop exactly on the bar line. **Repeat** loops the whole song. Everyone in the jam sees and can edit the same song: the last change wins, and edits apply the next time a section starts.
+
 ## Building from source (Windows)
 
 You need Visual Studio 2022 with **Desktop development with C++**, plus Git.
@@ -68,8 +74,8 @@ GitHub Actions builds the installer on every push. Pushing a tag like `v0.1.0` a
 1. ~~Simple Join Jam screen~~
 2. ~~Built-in instruments (VST3 hosting, Surge XT, Cardinal, Freeze)~~
 3. ~~Shared tempo and Loop Station~~
-4. Loop-sync mode (NINJAM-style), chord charts and a shared setlist.
-5. A timeline to arrange and edit recordings of the jam (the "DAW" half).
+4. ~~Studio: arrange a song from everyone's loops, live~~
+5. Loop-sync mode (NINJAM-style), chord charts and a shared setlist.
 6. Built-in AI helper for "why can't I hear Mike?"-type questions.
 7. Video.
 
