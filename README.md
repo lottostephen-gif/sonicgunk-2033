@@ -19,7 +19,9 @@ Windows will show a blue "Windows protected your PC" warning, because the instal
 3. **One person starts the jam.** Type your name and press **Start a new jam**. You get a 6-character room code like `K7Q-M2X`. Press **Copy code** and text it to your friends.
 4. **Everyone else joins.** Type your name, paste the room code, and press **Join Jam**.
 
-The app picks your audio interface by itself, preferring ASIO drivers (the low-latency drivers most music interfaces come with). **Audio setup** lets you change it. **Advanced** opens the full SonoBus mixer, with per-person levels, effects, recording and latency tools. **Simple** brings you back.
+The app opens full size, with everything in tabs along the top: **Jam**, **Instrument**, **Loops**, **Studio**, **Advanced** and **Help**, plus **Chat** and **Audio setup** on the right.
+
+The app picks your audio interface by itself, preferring ASIO drivers (the low-latency drivers most music interfaces come with). **Audio setup** lets you change it. **Advanced** shows the full SonoBus mixer, with per-person levels, effects, recording and latency tools.
 
 ## Built-in instruments
 
@@ -29,7 +31,7 @@ Press **Instrument** to play a synth into the jam. Your friends hear it like any
 - **CardinalSynth**: a modular synth rack with over 1,300 open-source modules.
 - Any other VST3 instrument installed on your computer.
 
-Play from a MIDI keyboard, or click the on-screen keys and use your computer keyboard (`A W S E D F T G Y H U J K`). **Test sound** plays a chord so you can check it works. The app remembers your instrument and its settings.
+Play from a MIDI keyboard, click the on-screen keys, or use your computer keys on any tab, even after clicking into the synth's own window (`A W S E D F T G Y H U J K O L P ;`, with `Z` / `X` to move an octave). Turn **Computer keys** off while you type in the synth's own text boxes, like Cardinal's module search. **Test sound** plays a chord so you can check it works. The app remembers your instrument and its settings.
 
 If a big patch crackles, press **Freeze**. It locks the patch and runs it with a small safety buffer, which adds up to about 11 ms of delay to the synth only.
 
@@ -48,6 +50,10 @@ Network delay means you hear your friends a little late, which makes tight playi
 ## Chat
 
 Once you're in a jam, **Chat** opens text chat with everyone in the room (or privately with one person). The button turns yellow and says **Chat (new)** when someone has written.
+
+## Help
+
+The **Help** tab is a built-in guide that works offline. Type a question in plain words, like "how do I add a module" or "make a beat", and the best match opens. It covers everything in the app, plus step-by-step guides for patching Cardinal: adding modules, connecting cables, building a beat that follows the jam's tempo, and playing notes from your keyboard.
 
 ## Studio: arrange a song live
 
