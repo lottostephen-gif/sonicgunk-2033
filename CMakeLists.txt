@@ -246,6 +246,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/InstrumentHost.h
         Source/InstrumentWindow.cpp
         Source/InstrumentWindow.h
+        Source/ComputerKeyboard.cpp
+        Source/ComputerKeyboard.h
         Source/Arrangement.cpp
         Source/Arrangement.h
         Source/StudioWindow.cpp

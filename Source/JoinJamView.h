@@ -92,14 +92,6 @@ private:
 
     // always
     Label statusLabel, audioLabel;
-    TextButton instrumentButton { "Instrument" };
-    std::unique_ptr<InstrumentWindow> instrumentWindow;
-    TextButton loopsButton { "Loops" };
-    std::unique_ptr<LoopStationWindow> loopWindow;
-    TextButton studioButton { "Studio" };
-    std::unique_ptr<StudioWindow> studioWindow;
-    TextButton audioSetupButton { "Audio setup" };
-    TextButton advancedButton { "Advanced" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (JoinJamView)
 };

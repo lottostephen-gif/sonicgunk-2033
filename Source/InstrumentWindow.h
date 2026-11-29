@@ -20,6 +20,9 @@ public:
     // Shows the window, opening the instrument picker if nothing is loaded yet.
     void showAndPick();
 
+    // The window's content on its own, for the main window's Instrument tab.
+    static std::unique_ptr<Component> createPanel (InstrumentHost& host);
+
 private:
     class Panel;
     std::unique_ptr<Panel> panel;

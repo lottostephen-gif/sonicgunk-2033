@@ -25,6 +25,8 @@
 #include "ReverbView.h"
 #include "VDONinjaView.h"
 #include "JoinJamView.h"
+#include "SonicgunkTabs.h"
+#include "ComputerKeyboard.h"
 
 class RandomSentenceGenerator;
 class WaveformTransportComponent;
@@ -728,14 +730,19 @@ private:
 
     File mSettingsFolder;
 
-    // Sonicgunk 2033: the simple Join Jam front screen, over the full SonoBus UI.
-    // "Advanced" hides it; the "Simple view" button brings it back.
+    // Sonicgunk 2033: one window with tabs (Jam, Instrument, Loops, Studio, and
+    // Advanced for the full SonoBus UI). showJoinJam(true/false) picks Jam/Advanced.
     void showJoinJam (bool show);
+    void selectTab (int tab);
+    void toggleChatFromSonicgunk();
     void leaveJamFromJoinJam();
     Sonicgunk::LookAndFeel sonicgunkLNF;
-    std::unique_ptr<TextButton> mSimpleViewButton;
+    std::unique_ptr<SonicgunkTabBar> mTabBar;
     std::unique_ptr<JoinJamView> mJoinJamView;
-    bool mShowJoinJam = true;
+    std::unique_ptr<SonicgunkTabPage> mInstrumentPage, mLoopsPage, mStudioPage;
+    std::unique_ptr<ComputerKeyboard> mComputerKeyboard;
+    bool mShowJoinJam = true;   // true for every tab except Advanced
+    int mCurrentTab = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SonobusAudioProcessorEditor)
 };

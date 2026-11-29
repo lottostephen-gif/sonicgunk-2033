@@ -478,6 +478,11 @@ StudioWindow::~StudioWindow()
     panel.reset();
 }
 
+std::unique_ptr<Component> StudioWindow::createPanel (SonobusAudioProcessor& proc)
+{
+    return std::make_unique<Panel> (proc);
+}
+
 void StudioWindow::showAndFocus()
 {
     setVisible (true);

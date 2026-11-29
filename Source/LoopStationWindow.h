@@ -17,6 +17,9 @@ public:
     void closeButtonPressed() override   { setVisible (false); }   // loops keep playing
     void showAndFocus();
 
+    // The window's content on its own, for the main window's Loops tab.
+    static std::unique_ptr<Component> createPanel (SonobusAudioProcessor& proc);
+
 private:
     class Panel;
     std::unique_ptr<Panel> panel;

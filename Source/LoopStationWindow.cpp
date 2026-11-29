@@ -487,6 +487,11 @@ LoopStationWindow::~LoopStationWindow()
     panel.reset();
 }
 
+std::unique_ptr<Component> LoopStationWindow::createPanel (SonobusAudioProcessor& proc)
+{
+    return std::make_unique<Panel> (proc);
+}
+
 void LoopStationWindow::showAndFocus()
 {
     setVisible (true);

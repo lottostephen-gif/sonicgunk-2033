@@ -2,6 +2,7 @@
 // Sonicgunk 2033 - based on SonoBus by Jesse Chappell
 
 #include "InstrumentWindow.h"
+#include "ComputerKeyboard.h"
 
 namespace SC = Sonicgunk::Colours;
 
@@ -82,8 +83,15 @@ public:
         keyboard.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, SC::cyan.withAlpha (0.35f));
         keyboard.setColour (MidiKeyboardComponent::keySeparatorLineColourId, SC::rule);
         keyboard.setColour (MidiKeyboardComponent::shadowColourId, Colours::transparentBlack);
-        keyboard.setKeyPressBaseOctave (4);
+        keyboard.setKeyPressBaseOctave (5);
         keyboard.setLowestVisibleKey (36);
+        if (ComputerKeyboard::isSupported())
+        {
+            // the app-wide computer keyboard plays notes instead (it works even
+            // after clicking into the plugin), so the on-screen one is mouse-only
+            keyboard.clearKeyMappings();
+            keyboard.setWantsKeyboardFocus (false);
+        }
         addAndMakeVisible (keyboard);
 
         hintLabel.setFont (Sonicgunk::uiFont (14.0f));
@@ -277,6 +285,10 @@ private:
 
     void timerCallback() override
     {
+        if (auto* ck = ComputerKeyboard::getActive())
+            hintLabel.setText (TRANS ("Play from your MIDI keyboard, or your computer keys on any tab: A W S E D F T G Y H U J K O L P (")
+                                   + ck->describeRange() + TRANS ("). Z / X move an octave."), dontSendNotification);
+
         if (! host.isLoaded())
         {
             cpuLabel.setText ({}, dontSendNotification);
@@ -392,6 +404,11 @@ InstrumentWindow::~InstrumentWindow()
 {
     clearContentComponent();
     panel.reset();
+}
+
+std::unique_ptr<Component> InstrumentWindow::createPanel (InstrumentHost& h)
+{
+    return std::make_unique<Panel> (h);
 }
 
 void InstrumentWindow::closeButtonPressed()

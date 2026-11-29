@@ -209,29 +209,7 @@ JoinJamView::JoinJamView (SonobusAudioProcessor& proc) : processor (proc)
     audioLabel.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (audioLabel);
 
-    styleButton (studioButton, SC::panelHi, SC::yellow);
-    studioButton.setTooltip (TRANS ("Arrange a song from everyone's loops"));
-    studioButton.addListener (this);
-    addAndMakeVisible (studioButton);
-
-    styleButton (loopsButton, SC::panelHi, SC::yellow);
-    loopsButton.setTooltip (TRANS ("Loop Station and the jam's shared tempo"));
-    loopsButton.addListener (this);
-    addAndMakeVisible (loopsButton);
-
-    styleButton (instrumentButton, SC::panelHi, SC::yellow);
-    instrumentButton.setTooltip (TRANS ("Play a built-in synth into the jam"));
-    instrumentButton.addListener (this);
-    addAndMakeVisible (instrumentButton);
-
-    styleButton (audioSetupButton, SC::panelHi, SC::cyan);
-    audioSetupButton.addListener (this);
-    addAndMakeVisible (audioSetupButton);
-
-    styleButton (advancedButton, SC::panelHi, SC::muted);
-    advancedButton.setTooltip (TRANS ("Show the full mixer and every setting"));
-    advancedButton.addListener (this);
-    addAndMakeVisible (advancedButton);
+    // (Instrument, Loops, Studio, Advanced and Audio setup live in the tab bar)
 
     setState (isInGroup() ? State::inJam : State::lobby);
     startTimerHz (tickHz);
@@ -496,32 +474,6 @@ void JoinJamView::buttonClicked (Button* b)
         if (onLeave) onLeave();
         setStatus (TRANS ("You left the jam."), SC::muted);
     }
-    else if (b == &studioButton)
-    {
-        if (studioWindow == nullptr)
-            studioWindow = std::make_unique<StudioWindow> (processor);
-        studioWindow->showAndFocus();
-    }
-    else if (b == &loopsButton)
-    {
-        if (loopWindow == nullptr)
-            loopWindow = std::make_unique<LoopStationWindow> (processor);
-        loopWindow->showAndFocus();
-    }
-    else if (b == &instrumentButton)
-    {
-        if (instrumentWindow == nullptr)
-            instrumentWindow = std::make_unique<InstrumentWindow> (processor.getInstrumentHost());
-        instrumentWindow->showAndPick();
-    }
-    else if (b == &audioSetupButton)
-    {
-        if (onAudioSetup) onAudioSetup();
-    }
-    else if (b == &advancedButton)
-    {
-        if (onAdvanced) onAdvanced();
-    }
 }
 
 void JoinJamView::textEditorReturnKeyPressed (TextEditor& e)
@@ -580,29 +532,14 @@ void JoinJamView::paint (Graphics& g)
 void JoinJamView::resized()
 {
     auto area = getLocalBounds().reduced (jmax (16, getWidth() / 20), 20);
-    area = area.withSizeKeepingCentre (jmin (620, area.getWidth()), area.getHeight());
+    // don't stretch into a giant card on a big (maximised) window
+    area = area.withSizeKeepingCentre (jmin (620, area.getWidth()), jmin (720, area.getHeight()));
 
     titleArea = area.removeFromTop (84);
     area.removeFromTop (14);
 
-    // footer buttons, right-aligned; shrink together when the screen is narrow
-    // (e.g. with the chat panel open)
-    {
-        auto footer = area.removeFromBottom (44);
-        const std::pair<TextButton*, int> buttons[] = { { &studioButton, 84 }, { &loopsButton, 78 }, { &instrumentButton, 112 },
-                                                        { &audioSetupButton, 112 }, { &advancedButton, 100 } };
-        constexpr int gap = 8;
-        int wanted = 0;
-        for (auto& b : buttons) wanted += b.second + gap;
-        const float scale = jmin (1.0f, (float) footer.getWidth() / (float) wanted);
-        for (int i = (int) std::size (buttons) - 1; i >= 0; --i)
-        {
-            buttons[i].first->setBounds (footer.removeFromRight (roundToInt (buttons[i].second * scale)).reduced (0, 4));
-            footer.removeFromRight (roundToInt (gap * scale));
-        }
-    }
-    // the audio device gets its own line above the buttons
-    audioLabel.setBounds (area.removeFromBottom (18));
+    // footer: the audio device in use
+    audioLabel.setBounds (area.removeFromBottom (22));
 
     area.removeFromBottom (4);
     statusLabel.setBounds (area.removeFromBottom (30));

@@ -1281,28 +1281,42 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mJoinJamView->onLeave = [this]() { leaveJamFromJoinJam(); };
         mJoinJamView->onAdvanced = [this]() { showJoinJam(false); };
         mJoinJamView->onAudioSetup = [this]() { showSettings(true); };
-        mJoinJamView->onChat = [this]() {
-            // no window resizing here: Join Jam makes room for the panel itself
-            const bool show = !mChatView->isVisible();
-            showChatPanel(show, false);
-            if (show) {
-                mChatView->setFocusToChat();
-            }
-            resized();
-        };
+        mJoinJamView->onChat = [this]() { toggleChatFromSonicgunk(); };
         mJoinJamView->isChatOpen = [this]() { return mChatView->isVisible(); };
         mJoinJamView->hasUnreadChat = [this]() { return mChatView->haveNewSinceLastView(); };
         addAndMakeVisible(mJoinJamView.get());
 
-        mSimpleViewButton = std::make_unique<TextButton>(TRANS("Simple"));
-        mSimpleViewButton->setLookAndFeel(&sonicgunkLNF);
-        mSimpleViewButton->setColour(TextButton::buttonColourId, Sonicgunk::Colours::yellow);
-        mSimpleViewButton->setColour(TextButton::textColourOffId, Sonicgunk::Colours::onYellow);
-        mSimpleViewButton->setTooltip(TRANS("Back to the Join Jam screen"));
-        mSimpleViewButton->onClick = [this]() { showJoinJam(true); };
-        addChildComponent(mSimpleViewButton.get());
+        // the other tabs' pages
+        mInstrumentPage = std::make_unique<SonicgunkTabPage>(InstrumentWindow::createPanel(processor.getInstrumentHost()), false);
+        mLoopsPage = std::make_unique<SonicgunkTabPage>(LoopStationWindow::createPanel(processor), false);
+        mStudioPage = std::make_unique<SonicgunkTabPage>(StudioWindow::createPanel(processor), true);
+        addChildComponent(mInstrumentPage.get());
+        addChildComponent(mLoopsPage.get());
+        addChildComponent(mStudioPage.get());
 
-        showJoinJam(true);
+        mTabBar = std::make_unique<SonicgunkTabBar>();
+        mTabBar->onTabSelected = [this](int t) { selectTab(t); };
+        mTabBar->onChat = [this]() { toggleChatFromSonicgunk(); };
+        mTabBar->onAudioSetup = [this]() { showSettings(true); };
+        mTabBar->isChatOpen = [this]() { return mChatView->isVisible(); };
+        mTabBar->hasUnreadChat = [this]() { return mChatView->haveNewSinceLastView(); };
+        addAndMakeVisible(mTabBar.get());
+
+        // computer keys play the instrument on every tab, even after clicking into a plugin
+        if (ComputerKeyboard::isSupported()) {
+            mComputerKeyboard = std::make_unique<ComputerKeyboard>(processor.getInstrumentHost().getKeyboardState());
+        }
+
+        selectTab(SonicgunkTabBar::jam);
+
+        // open full size
+        MessageManager::callAsync([sp = Component::SafePointer<SonobusAudioProcessorEditor>(this)]() {
+            if (sp != nullptr) {
+                if (auto * w = dynamic_cast<ResizableWindow*>(sp->getTopLevelComponent())) {
+                    if (!w->isFullScreen()) w->setFullScreen(true);
+                }
+            }
+        });
     }
 
     // over everything
@@ -3856,32 +3870,56 @@ void SonobusAudioProcessorEditor::parameterChanged (const String& pname, float n
 
 void SonobusAudioProcessorEditor::showJoinJam(bool show)
 {
+    selectTab(show ? SonicgunkTabBar::jam : SonicgunkTabBar::advanced);
+}
+
+void SonobusAudioProcessorEditor::selectTab(int tab)
+{
     if (!mJoinJamView) return;
 
-    mShowJoinJam = show;
-    mJoinJamView->setVisible(show);
-    mSimpleViewButton->setVisible(!show);
+    mCurrentTab = tab;
+    const bool advanced = tab == SonicgunkTabBar::advanced;
+    mShowJoinJam = !advanced;
 
-    // Hide the full UI while Join Jam covers it, so nothing behind it can hold
+    mJoinJamView->setVisible(tab == SonicgunkTabBar::jam);
+    mInstrumentPage->setVisible(tab == SonicgunkTabBar::instrument);
+    mLoopsPage->setVisible(tab == SonicgunkTabBar::loops);
+    mStudioPage->setVisible(tab == SonicgunkTabBar::studio);
+
+    // Hide the full UI unless it's the Advanced tab, so nothing behind can hold
     // keyboard focus (SonoBus focuses its Connect button, so Enter would open it).
-    mTopLevelContainer->setVisible(!show);
+    mTopLevelContainer->setVisible(advanced);
 
-    // The chat panel lives in the full UI; while Join Jam shows, it sits on top of
-    // Join Jam instead (same panel, same messages), and goes back for Advanced.
-    if (show) {
+    // The chat panel lives in the full UI; on our tabs it sits on the right of the
+    // page instead (same panel, same messages), and goes back for Advanced.
+    if (!advanced) {
         addChildComponent(mChatView.get());
         mChatView->toFront(false);
     } else {
         mTopLevelContainer->addChildComponent(mChatView.get());
     }
+
+    mTabBar->setCurrentTab(tab);
+    mTabBar->toFront(false);
     resized();
-    if (show && mConnectView->isVisible()) {
+
+    if (!advanced && mConnectView->isVisible()) {
         showConnectPopup(false);
     }
-    if (!show) {
-        // keep the way back above the full UI
-        mSimpleViewButton->toFront(false);
+    if (tab == SonicgunkTabBar::loops) {
+        mLoopsPage->getContent().grabKeyboardFocus();   // keys 1-4 work the loop buttons
     }
+}
+
+void SonobusAudioProcessorEditor::toggleChatFromSonicgunk()
+{
+    // no window resizing: the page makes room for the panel itself
+    const bool show = !mChatView->isVisible();
+    showChatPanel(show, false);
+    if (show) {
+        mChatView->setFocusToChat();
+    }
+    resized();
 }
 
 void SonobusAudioProcessorEditor::leaveJamFromJoinJam()
@@ -4567,6 +4605,12 @@ void SonobusAudioProcessorEditor::resized()
         mMenuBar->setBounds(menuBounds);
     }
 
+    // Sonicgunk 2033: tab bar under the menu, on every tab
+    constexpr int tabBarHeight = 48;
+    if (mTabBar) {
+        mTabBar->setBounds(mainBounds.removeFromTop(tabBarHeight));
+    }
+
     int chatwidth = processor.getLastChatWidth();
 
     mChatOverlay = mainBounds.getWidth() - chatwidth < 340;
@@ -4599,15 +4643,15 @@ void SonobusAudioProcessorEditor::resized()
     mainBox.performLayout(mainBounds);
 
     if (mJoinJamView) {
-        // cover everything below the menu bar, leaving room on the right for chat
-        auto jjArea = getLocalBounds().withTrimmedTop(mMenuBar ? menuHeight : 0);
+        // our pages cover everything below the menu and tab bar, leaving room on the right for chat
+        auto pageArea = getLocalBounds().withTrimmedTop((mMenuBar ? menuHeight : 0) + tabBarHeight);
         if (mShowJoinJam && mChatView->isVisible()) {
-            mChatView->setBounds(jjArea.removeFromRight(jmin(chatwidth, jjArea.getWidth() / 2)));
+            mChatView->setBounds(pageArea.removeFromRight(jmin(chatwidth, pageArea.getWidth() / 2)));
         }
-        mJoinJamView->setBounds(jjArea);
-        // sits over the (truncated) title label in the full UI's top bar
-        auto titleBounds = getLocalArea(mTitleLabel->getParentComponent(), mTitleLabel->getBounds());
-        mSimpleViewButton->setBounds(titleBounds.withSizeKeepingCentre(titleBounds.getWidth(), jmin(titleBounds.getHeight(), 34)));
+        mJoinJamView->setBounds(pageArea);
+        mInstrumentPage->setBounds(pageArea);
+        mLoopsPage->setBounds(pageArea);
+        mStudioPage->setBounds(pageArea);
     }
 
 
