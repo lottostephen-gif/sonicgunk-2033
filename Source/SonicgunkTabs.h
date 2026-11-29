@@ -6,17 +6,17 @@
 #include <JuceHeader.h>
 #include "SonicgunkLookAndFeel.h"
 
-// The main window's tab bar: JAM | INSTRUMENT | LOOPS | STUDIO | ADVANCED, with
+// The main window's tab bar: JAM | INSTRUMENT | LOOPS | STUDIO | ADVANCED | HELP, with
 // Chat and Audio setup buttons on the right.
 class SonicgunkTabBar : public Component, private Timer
 {
 public:
-    enum Tab { jam = 0, instrument, loops, studio, advanced, numTabs };
+    enum Tab { jam = 0, instrument, loops, studio, advanced, help, numTabs };
 
     SonicgunkTabBar()
     {
         setLookAndFeel (&lnf);
-        static const char* names[] = { "JAM", "INSTRUMENT", "LOOPS", "STUDIO", "ADVANCED" };
+        static const char* names[] = { "JAM", "INSTRUMENT", "LOOPS", "STUDIO", "ADVANCED", "HELP" };
         for (int i = 0; i < numTabs; ++i)
         {
             auto* b = tabs.add (new TextButton (names[i]));
@@ -69,7 +69,7 @@ public:
         r.removeFromRight (8);
         chatButton.setBounds (r.removeFromRight (120));
         r.removeFromRight (16);
-        const int w = jmin (150, r.getWidth() / numTabs);
+        const int w = jmin (140, r.getWidth() / numTabs);
         for (auto* b : tabs)
         {
             b->setBounds (r.removeFromLeft (w - 6));

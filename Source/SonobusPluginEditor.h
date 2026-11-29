@@ -739,7 +739,7 @@ private:
     Sonicgunk::LookAndFeel sonicgunkLNF;
     std::unique_ptr<SonicgunkTabBar> mTabBar;
     std::unique_ptr<JoinJamView> mJoinJamView;
-    std::unique_ptr<SonicgunkTabPage> mInstrumentPage, mLoopsPage, mStudioPage;
+    std::unique_ptr<SonicgunkTabPage> mInstrumentPage, mLoopsPage, mStudioPage, mHelpPage;
     std::unique_ptr<ComputerKeyboard> mComputerKeyboard;
     bool mShowJoinJam = true;   // true for every tab except Advanced
     int mCurrentTab = 0;

@@ -25,6 +25,10 @@ public:
     int getBaseNote() const { return baseNote.load(); }   // MIDI note of the A key
     String describeRange() const;                          // e.g. "C4 to E5"
 
+    // switched off, the keys type normally (say, in a plugin's own search box)
+    void setEnabled (bool shouldBeEnabled);
+    bool isEnabled() const   { return enabled.load(); }
+
     // called by the platform hook; returns true if the key was used for a note
     bool handleKey (int virtualKey, bool down);
 
@@ -35,6 +39,7 @@ private:
 
     MidiKeyboardState& keyboardState;
     std::atomic<int> baseNote { 60 };   // middle C
+    std::atomic<bool> enabled { true };
     std::map<int, int> held;            // virtual key -> note it started
     void* hook = nullptr;
 };

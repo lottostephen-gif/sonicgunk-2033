@@ -10,7 +10,7 @@ namespace
 {
     constexpr int headerH = 60;
     constexpr int keyboardH = 96;
-    constexpr int hintH = 26;
+    constexpr int hintH = 36;
     constexpr int minW = 860;
     constexpr int emptyH = 220;
     constexpr int frozenH = 200;
@@ -99,6 +99,14 @@ public:
         hintLabel.setText (TRANS ("Play from your MIDI keyboard, or click the keys and use your computer keyboard: A W S E D F T G Y H U J K"),
                            dontSendNotification);
         addAndMakeVisible (hintLabel);
+
+        keysButton.setClickingTogglesState (false);
+        keysButton.onClick = [] {
+            if (auto* ck = ComputerKeyboard::getActive())
+                ck->setEnabled (! ck->isEnabled());
+        };
+        keysButton.setVisible (ComputerKeyboard::isSupported());
+        addChildComponent (keysButton);
 
         host.onAboutToUnload = [this] { clearEditor(); };
         host.addChangeListener (this);
@@ -286,8 +294,16 @@ private:
     void timerCallback() override
     {
         if (auto* ck = ComputerKeyboard::getActive())
-            hintLabel.setText (TRANS ("Play from your MIDI keyboard, or your computer keys on any tab: A W S E D F T G Y H U J K O L P (")
-                                   + ck->describeRange() + TRANS ("). Z / X move an octave."), dontSendNotification);
+        {
+            const bool on = ck->isEnabled();
+            hintLabel.setText (on ? TRANS ("Play from your MIDI keyboard, or your computer keys on any tab: A W S E D F T G Y H U J K O L P (")
+                                        + ck->describeRange() + TRANS ("). Z / X move an octave.")
+                                  : TRANS ("Computer keys are off, so you can type in the instrument's own boxes. Your MIDI keyboard still plays."),
+                               dontSendNotification);
+            keysButton.setButtonText (on ? TRANS ("Computer keys: ON") : TRANS ("Computer keys: OFF"));
+            keysButton.setColour (TextButton::buttonColourId, on ? SC::cyan : SC::panelHi);
+            keysButton.setColour (TextButton::textColourOffId, on ? SC::onCyan : SC::muted);
+        }
 
         if (! host.isLoaded())
         {
@@ -357,7 +373,13 @@ private:
         levelLabel.setBounds (meters);
         nameLabel.setBounds (header);
 
-        hintLabel.setBounds (area.removeFromBottom (hintH).reduced (12, 0));
+        auto hintRow = area.removeFromBottom (hintH).reduced (12, 0);
+        if (keysButton.isVisible())
+        {
+            keysButton.setBounds (hintRow.removeFromRight (180).reduced (0, 2));
+            hintRow.removeFromRight (10);
+        }
+        hintLabel.setBounds (hintRow);
         keyboard.setBounds (area.removeFromBottom (keyboardH));
 
         if (editor != nullptr)
@@ -380,7 +402,7 @@ private:
     InstrumentHost& host;
     Sonicgunk::LookAndFeel lnf;
     Label nameLabel, cpuLabel, levelLabel, emptyLabel, hintLabel, frozenLabel;
-    TextButton loadButton { "Load instrument" }, removeButton { "Remove" }, testButton { "Test sound" }, freezeButton { "Freeze" };
+    TextButton loadButton { "Load instrument" }, removeButton { "Remove" }, testButton { "Test sound" }, freezeButton { "Freeze" }, keysButton { "Computer keys: ON" };
     MidiKeyboardComponent keyboard;
     std::unique_ptr<AudioProcessorEditor> editor;
     std::unique_ptr<FileChooser> chooser;

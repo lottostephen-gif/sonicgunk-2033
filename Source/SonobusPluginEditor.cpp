@@ -18,6 +18,7 @@
 #include "ChatView.h"
 #include "SoundboardView.h"
 #include "AutoUpdater.h"
+#include "HelpPanel.h"
 #include "LatencyMatchView.h"
 #include "SuggestNewGroupView.h"
 #include "SonoCallOutBox.h"
@@ -1292,7 +1293,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mStudioPage = std::make_unique<SonicgunkTabPage>(StudioWindow::createPanel(processor), true);
         addChildComponent(mInstrumentPage.get());
         addChildComponent(mLoopsPage.get());
+        mHelpPage = std::make_unique<SonicgunkTabPage>(std::make_unique<HelpPanel>(), true);
         addChildComponent(mStudioPage.get());
+        addChildComponent(mHelpPage.get());
 
         mTabBar = std::make_unique<SonicgunkTabBar>();
         mTabBar->onTabSelected = [this](int t) { selectTab(t); };
@@ -3885,6 +3888,7 @@ void SonobusAudioProcessorEditor::selectTab(int tab)
     mInstrumentPage->setVisible(tab == SonicgunkTabBar::instrument);
     mLoopsPage->setVisible(tab == SonicgunkTabBar::loops);
     mStudioPage->setVisible(tab == SonicgunkTabBar::studio);
+    mHelpPage->setVisible(tab == SonicgunkTabBar::help);
 
     // Hide the full UI unless it's the Advanced tab, so nothing behind can hold
     // keyboard focus (SonoBus focuses its Connect button, so Enter would open it).
@@ -4652,6 +4656,7 @@ void SonobusAudioProcessorEditor::resized()
         mInstrumentPage->setBounds(pageArea);
         mLoopsPage->setBounds(pageArea);
         mStudioPage->setBounds(pageArea);
+        mHelpPage->setBounds(pageArea);
     }
 
 

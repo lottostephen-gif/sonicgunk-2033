@@ -258,6 +258,10 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/LoopStation.h
         Source/LoopStationWindow.cpp
         Source/LoopStationWindow.h
+        Source/HelpContent.cpp
+        Source/HelpContent.h
+        Source/HelpPanel.cpp
+        Source/HelpPanel.h
         Source/JoinJamView.cpp
         Source/JoinJamView.h
         Source/SonicgunkLookAndFeel.h

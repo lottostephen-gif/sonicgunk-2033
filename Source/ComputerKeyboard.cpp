@@ -81,8 +81,18 @@ String ComputerKeyboard::describeRange() const
     return MidiMessage::getMidiNoteName (b, true, true, 4) + " to " + MidiMessage::getMidiNoteName (b + 16, true, true, 4);
 }
 
+void ComputerKeyboard::setEnabled (bool shouldBeEnabled)
+{
+    enabled = shouldBeEnabled;
+    if (! shouldBeEnabled)
+        releaseAll();
+}
+
 bool ComputerKeyboard::allowed() const
 {
+    if (! enabled.load())
+        return false;
+
     if (! Process::isForegroundProcess())
         return false;
 
