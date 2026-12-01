@@ -258,6 +258,15 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/LoopStation.h
         Source/LoopStationWindow.cpp
         Source/LoopStationWindow.h
+        Source/Setlist.cpp
+        Source/Setlist.h
+        Source/SongsPanel.cpp
+        Source/DrumMachine.cpp
+        Source/DrumMachine.h
+        Source/DrumsPanel.cpp
+        Source/DrumsPanel.h
+        Source/SonicgunkGrime.h
+        Source/SongsPanel.h
         Source/HelpContent.cpp
         Source/HelpContent.h
         Source/HelpPanel.cpp

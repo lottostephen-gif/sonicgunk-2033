@@ -52,7 +52,7 @@ public:
                 g.setColour (c.withAlpha (0.25f));
                 g.fillEllipse (r.expanded (5.0f));
             }
-            g.setColour (on ? c : Colour (0xff1c2130));
+            g.setColour (on ? c : Colour (0xff241e17));
             g.fillEllipse (r);
             g.setColour (c.withAlpha (on ? 1.0f : 0.35f));
             g.drawEllipse (r.reduced (1.0f), 2.0f);
@@ -87,7 +87,7 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff0b0d14));
+        g.setColour (Colour (0xff0e0b08));
         g.fillRect (r);
         if (isActive)
         {
@@ -387,7 +387,7 @@ private:
 
     void paint (Graphics& g) override
     {
-        g.fillAll (SC::bg);
+        Sonicgunk::fillBackground (g, getLocalBounds());
         g.setColour (Colours::white.withAlpha (0.02f));
         for (int y = 0; y < getHeight(); y += 3)
             g.fillRect (0, y, getWidth(), 1);

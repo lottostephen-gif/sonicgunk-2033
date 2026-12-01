@@ -342,7 +342,7 @@ private:
 
     void paint (Graphics& g) override
     {
-        g.fillAll (SC::bg);
+        Sonicgunk::fillBackground (g, getLocalBounds());
         g.setColour (SC::panel);
         g.fillRect (getLocalBounds().removeFromTop (headerH));
         g.setColour (SC::rule);

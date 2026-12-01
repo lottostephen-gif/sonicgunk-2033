@@ -19,6 +19,8 @@
 #include "SoundboardView.h"
 #include "AutoUpdater.h"
 #include "HelpPanel.h"
+#include "SongsPanel.h"
+#include "DrumsPanel.h"
 #include "LatencyMatchView.h"
 #include "SuggestNewGroupView.h"
 #include "SonoCallOutBox.h"
@@ -1292,8 +1294,12 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mLoopsPage = std::make_unique<SonicgunkTabPage>(LoopStationWindow::createPanel(processor), false);
         mStudioPage = std::make_unique<SonicgunkTabPage>(StudioWindow::createPanel(processor), true);
         addChildComponent(mInstrumentPage.get());
+        mDrumsPage = std::make_unique<SonicgunkTabPage>(DrumsPanel::create(processor), true);
+        addChildComponent(mDrumsPage.get());
         addChildComponent(mLoopsPage.get());
+        mSongsPage = std::make_unique<SonicgunkTabPage>(SongsPanel::create(processor), true);
         mHelpPage = std::make_unique<SonicgunkTabPage>(std::make_unique<HelpPanel>(), true);
+        addChildComponent(mSongsPage.get());
         addChildComponent(mStudioPage.get());
         addChildComponent(mHelpPage.get());
 
@@ -3886,8 +3892,10 @@ void SonobusAudioProcessorEditor::selectTab(int tab)
 
     mJoinJamView->setVisible(tab == SonicgunkTabBar::jam);
     mInstrumentPage->setVisible(tab == SonicgunkTabBar::instrument);
+    mDrumsPage->setVisible(tab == SonicgunkTabBar::drums);
     mLoopsPage->setVisible(tab == SonicgunkTabBar::loops);
     mStudioPage->setVisible(tab == SonicgunkTabBar::studio);
+    mSongsPage->setVisible(tab == SonicgunkTabBar::songs);
     mHelpPage->setVisible(tab == SonicgunkTabBar::help);
 
     // Hide the full UI unless it's the Advanced tab, so nothing behind can hold
@@ -4654,8 +4662,10 @@ void SonobusAudioProcessorEditor::resized()
         }
         mJoinJamView->setBounds(pageArea);
         mInstrumentPage->setBounds(pageArea);
+        mDrumsPage->setBounds(pageArea);
         mLoopsPage->setBounds(pageArea);
         mStudioPage->setBounds(pageArea);
+        mSongsPage->setBounds(pageArea);
         mHelpPage->setBounds(pageArea);
     }
 

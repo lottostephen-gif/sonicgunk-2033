@@ -324,6 +324,7 @@ struct SonobusAudioProcessor::RemotePeer {
     bool resetSafetyMuted = true;
     float pingTime = 0.0f; // ms
     double lastSendPingTimeMs = -1;
+    double lastSetlistSendMs = -1e9;   // Sonicgunk 2033
     bool   gotNewStylePing = false;
     // Sonicgunk 2033: estimated (their system clock - ours), from pings, for the shared tempo
     double clockOffsetSec = 0.0;
@@ -852,6 +853,14 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     mFormatManager.registerBasicFormats();    
     
     initializeAoo();
+
+    // Sonicgunk 2033: our saved setlist, with its current song ready in the Studio
+    // and Songs tabs (just for us until someone changes something)
+    mSetlist = Setlist::loadOrDefault();
+    mDrumMachine.load();
+    if (isPositiveAndBelow(mSetlist.current, mSetlist.songs.size())) {
+        storeArrangement(mSetlist.songs.getReference(mSetlist.current).arrangement);
+    }
 
     mFreshInit = false; // need to ensure this before loaddefaultpluginstate
 
@@ -2484,6 +2493,10 @@ void SonobusAudioProcessor::doReceiveData()
 #define SONOBUS_MSG_SGARRANGE_LEN 10
 #define SONOBUS_FULLMSG_SGARRANGE SONOBUS_MSG_DOMAIN SONOBUS_MSG_SGARRANGE
 
+#define SONOBUS_MSG_SGSETLIST "/sgsetlist"
+#define SONOBUS_MSG_SGSETLIST_LEN 10
+#define SONOBUS_FULLMSG_SGSETLIST SONOBUS_MSG_DOMAIN SONOBUS_MSG_SGSETLIST
+
 
 enum {
     SONOBUS_MSGTYPE_UNKNOWN = 0,
@@ -2498,7 +2511,8 @@ enum {
     SONOBUS_MSGTYPE_BLOCKEDINFO,
     SONOBUS_MSGTYPE_SUGGESTGROUP,
     SONOBUS_MSGTYPE_SGTEMPO,
-    SONOBUS_MSGTYPE_SGARRANGE
+    SONOBUS_MSGTYPE_SGARRANGE,
+    SONOBUS_MSGTYPE_SGSETLIST
 };
 
 static int32_t sonobusOscParsePattern(const char *msg, int32_t n, int32_t & rettype)
@@ -2593,6 +2607,13 @@ static int32_t sonobusOscParsePattern(const char *msg, int32_t n, int32_t & rett
             offset += SONOBUS_MSG_SGARRANGE_LEN;
             return offset;
         }
+        else if (n >= (offset + SONOBUS_MSG_SGSETLIST_LEN)
+            && !memcmp(msg + offset, SONOBUS_MSG_SGSETLIST, SONOBUS_MSG_SGSETLIST_LEN))
+        {
+            rettype = SONOBUS_MSGTYPE_SGSETLIST;
+            offset += SONOBUS_MSG_SGSETLIST_LEN;
+            return offset;
+        }
         else {
             return 0;
         }
@@ -2683,12 +2704,25 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             if (Arrangement::fromJson(String::createStringFromData(data, (int) size), incoming)) {
                 auto cur = getArrangement();
                 const bool newer = incoming.revision > cur.revision
-                    || (incoming.revision == cur.revision && incoming.editor == cur.editor && !(incoming.sections == cur.sections && incoming.playing == cur.playing))
+                    || (incoming.revision == cur.revision && incoming.editor == cur.editor && !incoming.sameContent(cur))
                     || (incoming.revision == cur.revision && incoming.editor > cur.editor);
                 if (newer) {
                     storeArrangement(incoming);
                 }
             }
+        }
+        else if (type == SONOBUS_MSGTYPE_SGSETLIST) {
+            // args: i:revision s:editor i:current i:index i:count b:song JSON (one song per message)
+            auto it = message.ArgumentsBegin();
+            const int rev = (it++)->AsInt32();
+            const String editor = String::fromUTF8((it++)->AsString());
+            const int current = (it++)->AsInt32();
+            const int index = (it++)->AsInt32();
+            const int count = (it++)->AsInt32();
+            const void * data;
+            osc::osc_bundle_element_size_t size;
+            (it++)->AsBlob(data, size);
+            handleSetlistPart(rev, editor, current, index, count, String::createStringFromData(data, (int) size));
         }
         else if (type == SONOBUS_MSGTYPE_PEERINFO) {
             // peerinfo message arguments:
@@ -3357,6 +3391,10 @@ void SonobusAudioProcessor::doSendData()
                 if (isArrangementEditor()) {
                     sendArrangement(remote);
                 }
+                if (isSetlistEditor() && nowtimems > remote->lastSetlistSendMs + 10000.0) {
+                    sendSetlist(remote);
+                    remote->lastSetlistSendMs = nowtimems;
+                }
                 // keep a loop-sync delay line ready (allocated here, never on the audio thread)
                 prepareLoopSyncDelay(remote);
                 if (!remote->haveSentFirstPeerInfo) {
@@ -3708,6 +3746,17 @@ void SonobusAudioProcessor::storeArrangement(const Arrangement & a)
         mArrangement = a;
     }
 
+    // the setlist's copy of the song follows every edit to it, from anyone
+    if (a.songId.isNotEmpty()) {
+        const ScopedLock sl (mSetlistLock);
+        if (isPositiveAndBelow(mSetlist.current, mSetlist.songs.size())) {
+            auto & song = mSetlist.songs.getReference(mSetlist.current);
+            if (song.arrangement.songId == a.songId) {
+                song.arrangement = a.asStored();
+            }
+        }
+    }
+
     // reduce it to what our own four loop tracks do in each section
     LoopStation::ArrangementPlan plan;
     plan.playing = a.playing;
@@ -3736,9 +3785,173 @@ void SonobusAudioProcessor::setArrangement(const Arrangement & arrangement)
     a.editor = mCurrentUsername.isNotEmpty() ? mCurrentUsername : String("me");
     storeArrangement(a);
 
+    {
+        const ScopedReadLock sl (mCoreLock);
+        for (auto * peer : mRemotePeers) {
+            sendArrangement(peer);
+        }
+    }
+
+    // our edit to a setlist song: keep it on disk
+    if (a.songId.isNotEmpty()) {
+        auto s = getSetlist();
+        captureCurrentSong(s);
+        s.save();
+    }
+}
+
+//==============================================================================
+// Sonicgunk 2033: the setlist
+
+Setlist SonobusAudioProcessor::getSetlist() const
+{
+    const ScopedLock sl (mSetlistLock);
+    return mSetlist;
+}
+
+bool SonobusAudioProcessor::isSetlistEditor() const
+{
+    const ScopedLock sl (mSetlistLock);
+    return mSetlist.revision > 0 && mSetlist.editor == mCurrentUsername;
+}
+
+void SonobusAudioProcessor::captureCurrentSong(Setlist & s) const
+{
+    if (!isPositiveAndBelow(s.current, s.songs.size())) return;
+    auto & song = s.songs.getReference(s.current);
+    const auto live = getArrangement();
+    // only while that song is the one loaded (not after it was deleted, say)
+    if (live.songId.isEmpty() || live.songId != song.arrangement.songId) return;
+    song.arrangement = live.asStored();
+    const auto tempo = mJamClock.getSettings();
+    if (tempo.bpm > 0.0 && tempo.revision > 0) {
+        song.bpm = tempo.bpm;
+        song.beatsPerBar = tempo.beatsPerBar;
+    }
+}
+
+void SonobusAudioProcessor::setSetlist(const Setlist & setlist)
+{
+    Setlist s = setlist;
+    {
+        const ScopedLock sl (mSetlistLock);
+        s.revision = jmax(mSetlist.revision, mIncomingSetlist.revision) + 1;
+    }
+    s.editor = mCurrentUsername.isNotEmpty() ? mCurrentUsername : String("me");
+    if (!isPositiveAndBelow(s.current, s.songs.size())) {
+        s.current = s.songs.isEmpty() ? -1 : jlimit(0, s.songs.size() - 1, s.current);
+    }
+    {
+        const ScopedLock sl (mSetlistLock);
+        mSetlist = s;
+    }
+    s.save();
+
     const ScopedReadLock sl (mCoreLock);
     for (auto * peer : mRemotePeers) {
-        sendArrangement(peer);
+        sendSetlist(peer);
+        peer->lastSetlistSendMs = Time::getMillisecondCounterHiRes();
+    }
+}
+
+void SonobusAudioProcessor::selectSong(int index)
+{
+    auto s = getSetlist();
+    if (!isPositiveAndBelow(index, s.songs.size())) return;
+
+    captureCurrentSong(s);   // keep the changes to the song we're leaving
+    s.current = index;
+    setSetlist(s);
+
+    const auto song = s.songs[index];
+    Arrangement a = song.arrangement;
+    a.playing = false;
+    a.startBar = 0;
+    setArrangement(a);
+
+    const auto tempo = mJamClock.getSettings();
+    if (std::abs(tempo.bpm - song.bpm) > 0.001 || tempo.beatsPerBar != song.beatsPerBar) {
+        setJamTempo(song.bpm, song.beatsPerBar, tempo.running);
+    }
+}
+
+bool SonobusAudioProcessor::buildSetlistMessage(const Setlist & s, int index, bool slim, char * buf, size_t bufSize, size_t & outSize) const
+{
+    Song song = s.songs[index];
+    if (slim) {
+        // a song too long for one packet goes without its chords and loops
+        for (auto & sec : song.arrangement.sections) { sec.chords.clear(); sec.playing.clear(); }
+    }
+    const auto json = JSON::toString(song.toVar(), true);
+    osc::OutboundPacketStream outmsg(buf, bufSize);
+    try {
+        outmsg << osc::BeginMessage(SONOBUS_FULLMSG_SGSETLIST)
+        << (int32) s.revision << s.editor.toRawUTF8() << (int32) s.current << (int32) index << (int32) s.songs.size()
+        << osc::Blob(json.toRawUTF8(), (osc::osc_bundle_element_size_t) json.getNumBytesAsUTF8())
+        << osc::EndMessage;
+    }
+    catch (const osc::Exception & e) {
+        DBG("exception in setlist message construction: " << e.what());
+        return false;
+    }
+    outSize = outmsg.Size();
+    return true;
+}
+
+void SonobusAudioProcessor::sendSetlist(RemotePeer * peer)
+{
+    const auto s = getSetlist();
+    if (s.revision <= 0) return;
+
+    char buf[AOO_MAXPACKETSIZE];
+    for (int i = 0; i < s.songs.size(); ++i) {
+        size_t size = 0;
+        if (buildSetlistMessage(s, i, false, buf, sizeof(buf), size)
+            || buildSetlistMessage(s, i, true, buf, sizeof(buf), size)) {
+            sendPeerMessage(peer, buf, (int32_t) size);
+        }
+    }
+}
+
+void SonobusAudioProcessor::handleSetlistPart(int revision, const String & editor, int current, int index, int count, const String & songJson)
+{
+    if (count <= 0 || count > 100 || !isPositiveAndBelow(index, count)) return;
+
+    const auto cur = getSetlist();
+    const bool newer = revision > cur.revision || (revision == cur.revision && editor > cur.editor);
+    if (!newer) return;
+
+    var v;
+    if (JSON::parse(songJson, v).failed() || !v.isObject()) return;
+
+    const auto live = getArrangement();
+
+    const ScopedLock sl (mSetlistLock);
+    auto & in = mIncomingSetlist;
+    if (in.revision != revision || in.editor != editor || in.songs.size() != count) {
+        in.revision = revision;
+        in.editor = editor;
+        in.current = current;
+        in.songs.clearQuick();
+        in.got.clearQuick();
+        for (int i = 0; i < count; ++i) { in.songs.add(Song()); in.got.add(false); }
+    }
+    in.songs.getReference(index) = Song::fromVar(v);
+    in.got.set(index, true);
+
+    if (!in.got.contains(false)) {
+        Setlist s;
+        s.songs = in.songs;
+        s.current = isPositiveAndBelow(in.current, count) ? in.current : 0;
+        s.revision = in.revision;
+        s.editor = in.editor;
+        // the live song may already be newer than the copy in their list
+        auto & song = s.songs.getReference(s.current);
+        if (live.songId.isNotEmpty() && live.songId == song.arrangement.songId) {
+            song.arrangement = live.asStored();
+        }
+        mSetlist = s;
+        for (int i = 0; i < in.got.size(); ++i) in.got.set(i, false);
     }
 }
 
@@ -7301,6 +7514,8 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     mInstrumentHost.prepare(sampleRate, samplesPerBlock);
     mLoopStation.prepare(sampleRate, samplesPerBlock);
     mLoopOut.setSize(2, jmax(samplesPerBlock, 4096), false, true, false);
+    mDrumMachine.prepare(sampleRate, samplesPerBlock);
+    mDrumOut.setSize(2, jmax(samplesPerBlock, 4096), false, true, false);
 
     const ScopedReadLock sl (mCoreLock);
 
@@ -7869,6 +8084,14 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     if (synthOut != nullptr) {
         addToFirstInputGroup(*synthOut);
+    }
+
+    // Sonicgunk 2033: the drum machine plays into the first input group too (so the
+    // jam hears it and the Loop Station can record it)
+    const bool drumsOut = numSamples <= mDrumOut.getNumSamples()
+        && mDrumMachine.process(mJamClock, mJamClock.getBpm(), numSamples, mDrumOut);
+    if (drumsOut) {
+        addToFirstInputGroup(mDrumOut);
     }
 
     // Sonicgunk 2033: Loop Station. It records what you're playing right now (the
@@ -8701,10 +8924,11 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     // off by default in the standalone app, so when it's off, the synth goes
     // straight to the outputs (still under the main Out Level below). When it's on,
     // the synth is already heard through the monitored input, so don't double it.
-    // (the same goes for the Loop Station's loops)
+    // (the same goes for the Loop Station's loops and the drum machine)
     if (drynow < 0.001f && mainBusOutputChannels > 0) {
         const AudioBuffer<float> * loopSrc = loopsOut ? &mLoopOut : nullptr;
-        for (const AudioBuffer<float> * src : std::initializer_list<const AudioBuffer<float> *> { synthOut, loopSrc }) {
+        const AudioBuffer<float> * drumSrc = drumsOut ? &mDrumOut : nullptr;
+        for (const AudioBuffer<float> * src : std::initializer_list<const AudioBuffer<float> *> { synthOut, loopSrc, drumSrc }) {
             if (src == nullptr) continue;
             buffer.addFrom(0, 0, *src, 0, 0, numSamples);
             if (mainBusOutputChannels > 1) {

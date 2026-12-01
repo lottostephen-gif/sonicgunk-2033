@@ -109,6 +109,38 @@ R"(Open the LOOPS tab. There are four loop tracks, each with one big button.
 
 Loops record what you play (mic, guitar or the built-in synth), never the other loops, and the whole jam hears them. A loop only plays at the tempo it was recorded at: change the tempo and it stops until you set the tempo back.)" },
 
+    { "Loops and songs", "Drums: the drum machine", "drum drums drum machine beat beats kick snare hat pattern sequencer rhythm groove swing step",
+R"(Open the DRUMS tab for a built-in drum machine. Eight drums, no samples needed, and the jam hears them like anything else you play.
+
+# Quick start
+1. Press PLAY. Pattern A already has a beat in it.
+2. Click squares to add or remove hits. Drag across a row to paint.
+3. Click a drum's name to hear it and change its sound with the knobs below.
+
+If the jam's tempo is running, the drums start on the next bar and stay locked to everyone. Otherwise they run on their own at the tempo shown; - and + change it (that changes the jam's tempo for everyone).
+
+# Patterns
+- A to H are eight patterns. While playing, the next one starts at the end of the bar (it blinks while waiting).
+- STARTER BEATS puts a ready-made beat in the current pattern.
+- Right-click a pattern to copy it to another or clear it.
+
+# Shaping the groove
+Pick what clicking a square does:
+- HIT: on or off.
+- ACCENT: louder (a cream stripe shows it).
+- CHANCE: plays always, 75%, 50% or 25% of the time, so the beat never repeats exactly.
+- REPEAT: 2, 3 or 4 quick hits in one step, for rolls and flams.
+Right-click any square to set all of these at once.
+
+# Going deeper
+- The number at the end of each row is that row's length. Give tracks different lengths (3, 5, 7...) for polyrhythms that drift against the bar. Clicking a hatched square makes the row longer.
+- M mutes a row.
+- Each drum has TUNE, DECAY, TONE, DRIVE, PAN and LEVEL. Double-click a knob to reset it.
+- MASTER: SWING pushes every second step late; GRIT saturates the whole kit; CRUSH lowers the sample rate and bits for a dusty sampler sound.
+- The Loop Station records the drums, so you can loop a beat and then change it.
+
+Everything saves on its own.)" },
+
     { "Loops and songs", "Loop-sync: play on the beat across any distance", "loop sync ninjam interval delay lag latency in time",
 R"(Normally you hear friends a little late, which makes tight playing hard.
 
@@ -127,6 +159,27 @@ R"(Open the STUDIO tab to build a song from everyone's loops.
 - Click a section's name to rename it, change its length, duplicate, move or delete it. Add section adds more.
 - Repeat loops the whole song.
 - Everyone sees and can edit the same song. Edits apply the next time a section starts.)" },
+
+    { "Loops and songs", "Songs: chord charts and the setlist", "chords chord chart setlist song songs key transpose lead sheet next song list",
+R"(Open the SONGS tab. The setlist is on the left, and the chord chart of the current song is on the right.
+
+# Switch songs
+- Click a song in the setlist and the whole jam switches to it: its sections, chords and tempo.
+- Next song moves one down the list.
+- New song adds one; Details sets its title, key, tempo and beats per bar. Up, Down and Delete arrange the list.
+
+# Write the chords
+1. Click a bar and type its chord, like Am7 or F/C. Press Tab to go to the next bar, Enter to finish.
+2. Or click a section's name and type the whole section at once: C G Am F (one chord per bar).
+3. Two chords in one bar? Use bar lines: C | G | Am F | F
+4. An empty bar shows % and means the same chord carries on.
+
+Key - and Key + move every chord (and the key) a half step down or up.
+
+# Playing
+Press Play song. The current bar lights up yellow on everyone's screen, and the top shows the section and what comes next. The sections are the same as in the STUDIO tab: change their names and lengths there.
+
+The setlist is saved on your computer whenever you change it. When a friend changes theirs, you see their list instead.)" },
 
     //==========================================================================
     { "Cardinal", "Cardinal: how the rack works", "cardinal eurorack modular rack module jack cable patch vcv basics",

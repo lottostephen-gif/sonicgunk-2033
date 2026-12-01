@@ -41,7 +41,15 @@ int Arrangement::sectionForBar (int64 jamBar, int& barInSection) const
 
 String Arrangement::toJson() const
 {
+    return JSON::toString (toVar(), true);
+}
+
+var Arrangement::toVar() const
+{
     auto root = std::make_unique<DynamicObject>();
+    root->setProperty ("title", title);
+    root->setProperty ("key", key);
+    root->setProperty ("songId", songId);
     root->setProperty ("playing", playing);
     root->setProperty ("repeat", repeat);
     root->setProperty ("startBar", (int64) startBar);
@@ -58,11 +66,22 @@ String Arrangement::toJson() const
         for (auto& t : s.playing)
             tracks.add (t);
         o->setProperty ("playing", tracks);
+        // trailing empty bars are left out
+        StringArray ch (s.chords);
+        while (! ch.isEmpty() && ch[ch.size() - 1].isEmpty())
+            ch.remove (ch.size() - 1);
+        if (! ch.isEmpty())
+        {
+            Array<var> cv;
+            for (auto& c : ch)
+                cv.add (c);
+            o->setProperty ("chords", cv);
+        }
         secs.add (var (o.release()));
     }
     root->setProperty ("sections", secs);
 
-    return JSON::toString (var (root.release()), true);
+    return var (root.release());
 }
 
 bool Arrangement::fromJson (const String& json, Arrangement& out)
@@ -70,8 +89,16 @@ bool Arrangement::fromJson (const String& json, Arrangement& out)
     var v;
     if (JSON::parse (json, v).failed() || ! v.isObject())
         return false;
+    out = fromVar (v);
+    return true;
+}
 
+Arrangement Arrangement::fromVar (const var& v)
+{
     Arrangement a;
+    a.title    = v.getProperty ("title", "").toString().substring (0, 60);
+    a.key      = v.getProperty ("key", "").toString().substring (0, 8);
+    a.songId   = v.getProperty ("songId", "").toString().substring (0, 40);
     a.playing  = (bool) v.getProperty ("playing", false);
     a.repeat   = (bool) v.getProperty ("repeat", true);
     a.startBar = (int64) v.getProperty ("startBar", 0);
@@ -88,12 +115,14 @@ bool Arrangement::fromJson (const String& json, Arrangement& out)
             if (auto* tracks = sv.getProperty ("playing", var()).getArray())
                 for (auto& t : *tracks)
                     s.playing.add (t.toString());
+            if (auto* ch = sv.getProperty ("chords", var()).getArray())
+                for (int i = 0; i < jmin (ch->size(), s.bars); ++i)
+                    s.chords.add (ch->getReference (i).toString().substring (0, 16));
             a.sections.add (s);
         }
     }
 
-    out = a;
-    return true;
+    return a;
 }
 
 Arrangement Arrangement::makeDefault()

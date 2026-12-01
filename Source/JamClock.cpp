@@ -34,6 +34,8 @@ void JamClock::advance (double blockStartSec, int numSamples, double sampleRate)
     }
 
     blockRunning = s.running && s.bpm > 0.0 && sampleRate > 0.0;
+    if (s.bpm > 0.0)
+        blockBpm = s.bpm;   // kept while stopped too: the drum machine runs at it on its own
     if (! blockRunning)
     {
         haveNextBeat = false;

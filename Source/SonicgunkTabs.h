@@ -6,17 +6,17 @@
 #include <JuceHeader.h>
 #include "SonicgunkLookAndFeel.h"
 
-// The main window's tab bar: JAM | INSTRUMENT | LOOPS | STUDIO | ADVANCED | HELP, with
+// The main window's tab bar: JAM | INSTRUMENT | DRUMS | LOOPS | STUDIO | SONGS | ADVANCED | HELP, with
 // Chat and Audio setup buttons on the right.
 class SonicgunkTabBar : public Component, private Timer
 {
 public:
-    enum Tab { jam = 0, instrument, loops, studio, advanced, help, numTabs };
+    enum Tab { jam = 0, instrument, drums, loops, studio, songs, advanced, help, numTabs };
 
     SonicgunkTabBar()
     {
         setLookAndFeel (&lnf);
-        static const char* names[] = { "JAM", "INSTRUMENT", "LOOPS", "STUDIO", "ADVANCED", "HELP" };
+        static const char* names[] = { "JAM", "INSTRUMENT", "DRUMS", "LOOPS", "STUDIO", "SONGS", "ADVANCED", "HELP" };
         for (int i = 0; i < numTabs; ++i)
         {
             auto* b = tabs.add (new TextButton (names[i]));
@@ -58,8 +58,11 @@ public:
     void paint (Graphics& g) override
     {
         g.fillAll (Sonicgunk::Colours::panel);
+        Sonicgunk::Grime::apply (g, getLocalBounds().toFloat(), 0.9f, { 5, 11 });
         g.setColour (Sonicgunk::Colours::rule);
         g.fillRect (0, getHeight() - 1, getWidth(), 1);
+        g.setColour (juce::Colour (0x10fff4dc));
+        g.fillRect (0, 0, getWidth(), 1);
     }
 
     void resized() override
@@ -69,7 +72,7 @@ public:
         r.removeFromRight (8);
         chatButton.setBounds (r.removeFromRight (120));
         r.removeFromRight (16);
-        const int w = jmin (140, r.getWidth() / numTabs);
+        const int w = jmin (136, r.getWidth() / numTabs);
         for (auto* b : tabs)
         {
             b->setBounds (r.removeFromLeft (w - 6));
@@ -139,7 +142,7 @@ public:
 
     Component& getContent()   { return *content; }
 
-    void paint (Graphics& g) override   { g.fillAll (Sonicgunk::Colours::bg); }
+    void paint (Graphics& g) override   { Sonicgunk::fillBackground (g, getLocalBounds()); }
 
     void resized() override
     {

@@ -91,12 +91,12 @@ private:
 
         void paint (Graphics& g) override
         {
-            g.fillAll (SC::bg);
+            Sonicgunk::fillBackground (g, getLocalBounds());
             int x = labelW;
             for (int i = 0; i < panel.arr.sections.size(); ++i)
             {
                 const int w = sectionWidth (panel.arr.sections.getReference (i));
-                g.setColour (i % 2 == 0 ? Colour (0xff0c0f17) : Colour (0xff0f1320));
+                g.setColour (i % 2 == 0 ? Colour (0x40120f0b) : Colour (0x4017130e));
                 g.fillRect (x, headerH, w, getHeight() - headerH);
                 g.setColour (SC::rule);
                 g.fillRect (x, 0, 1, getHeight());
@@ -297,7 +297,7 @@ private:
                 const bool on = s.playing.contains (id);
                 auto* cb = cellButtons.add (new TextButton (on ? "ON" : ""));
                 cb->setTitle (rows[r].player + " loop " + String (rows[r].track + 1) + " in " + s.name + (on ? " on" : " off"));
-                styleButton (*cb, on ? SC::yellow : Colour (0xff161b28), on ? SC::onYellow : SC::muted);
+                styleButton (*cb, on ? SC::yellow : Colour (0xff221c15), on ? SC::onYellow : SC::muted);
                 cb->setBounds (x + 4, headerH + (int) r * rowH + 4, w - 8, rowH - 8);
                 cb->onClick = [this, i, id] { toggleCell (i, id); };
                 content.addAndMakeVisible (cb);
@@ -415,7 +415,7 @@ private:
 
     void paint (Graphics& g) override
     {
-        g.fillAll (SC::bg);
+        Sonicgunk::fillBackground (g, getLocalBounds());
         Sonicgunk::drawPanel (g, transportArea.toFloat(), SC::yellow, 14.0f);
     }
 

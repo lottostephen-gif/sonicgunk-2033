@@ -24,7 +24,9 @@
 #include "InstrumentHost.h"
 #include "JamClock.h"
 #include "LoopStation.h"
+#include "DrumMachine.h"
 #include "Arrangement.h"
+#include "Setlist.h"
 
 typedef MVerb<float> MVerbFloat;
 
@@ -651,12 +653,22 @@ public:
     // everyone; a tempo change takes effect at the next bar line.
     JamClock & getJamClock() { return mJamClock; }
     LoopStation & getLoopStation() { return mLoopStation; }
+    DrumMachine & getDrumMachine() { return mDrumMachine; }
 
     // Sonicgunk 2033: the shared song arrangement. setArrangement makes us its
     // editor and tells everyone; each player's loops follow it.
     Arrangement getArrangement() const;
     void setArrangement(const Arrangement & arrangement);
     bool isArrangementEditor() const;
+
+    // Sonicgunk 2033: the setlist, shared like the arrangement and saved on this
+    // computer whenever we change it. selectSong switches the whole jam to a song
+    // (its sections, chords and tempo), keeping edits to the song we leave.
+    Setlist getSetlist() const;
+    void setSetlist(const Setlist & setlist);
+    void selectSong(int index);
+    bool isSetlistEditor() const;
+
     void setJamTempo(double bpm, int beatsPerBar, bool running);
     bool isJamTempoLeader() const;
 
@@ -1103,9 +1115,18 @@ private:
     JamClock mJamClock;
     LoopStation mLoopStation;
     AudioBuffer<float> mLoopOut;
+    DrumMachine mDrumMachine;
+    AudioBuffer<float> mDrumOut;
     CriticalSection mArrangementLock;
     Arrangement mArrangement;
     void sendArrangement(RemotePeer * peer);
+    CriticalSection mSetlistLock;
+    Setlist mSetlist;
+    struct IncomingSetlist { int revision = -1; String editor; int current = -1; Array<Song> songs; Array<bool> got; } mIncomingSetlist;
+    void sendSetlist(RemotePeer * peer);
+    bool buildSetlistMessage(const Setlist & s, int index, bool slim, char * buf, size_t bufSize, size_t & outSize) const;
+    void handleSetlistPart(int revision, const String & editor, int current, int index, int count, const String & songJson);
+    void captureCurrentSong(Setlist & s) const;   // copies the live song and tempo into s
     void storeArrangement(const Arrangement & a);   // keeps it and updates our loops' plan
     void sendJamTempo(RemotePeer * peer);
     void prepareLoopSyncDelay(RemotePeer * remote);           // send thread

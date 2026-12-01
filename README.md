@@ -19,7 +19,7 @@ Windows will show a blue "Windows protected your PC" warning, because the instal
 3. **One person starts the jam.** Type your name and press **Start a new jam**. You get a 6-character room code like `K7Q-M2X`. Press **Copy code** and text it to your friends.
 4. **Everyone else joins.** Type your name, paste the room code, and press **Join Jam**.
 
-The app opens full size, with everything in tabs along the top: **Jam**, **Instrument**, **Loops**, **Studio**, **Advanced** and **Help**, plus **Chat** and **Audio setup** on the right.
+The app opens full size, with everything in tabs along the top: **Jam**, **Instrument**, **Drums**, **Loops**, **Studio**, **Songs**, **Advanced** and **Help**, plus **Chat** and **Audio setup** on the right.
 
 The app picks your audio interface by itself, preferring ASIO drivers (the low-latency drivers most music interfaces come with). **Audio setup** lets you change it. **Advanced** shows the full SonoBus mixer, with per-person levels, effects, recording and latency tools.
 
@@ -50,6 +50,20 @@ Network delay means you hear your friends a little late, which makes tight playi
 ## Chat
 
 Once you're in a jam, **Chat** opens text chat with everyone in the room (or privately with one person). The button turns yellow and says **Chat (new)** when someone has written.
+
+## Drums: the drum machine
+
+Press **Drums** for a built-in drum machine: eight synthesized drums (kick, snare, clap, closed and open hat, tom, rim, cowbell) and a 16-step sequencer with eight patterns. Press **Play**, click squares to add hits, or pick one of the **Starter beats**. When the jam's tempo is running, the drums start on the next bar and stay locked to everyone; otherwise they run on their own. The jam hears them like anything else you play, and the Loop Station can record them.
+
+There's plenty to dig into: accents, a chance for each step to play (75%, 50% or 25%), ratchets (2 to 4 quick hits in one step), a separate length for each row for polyrhythms, mutes, and per-drum tune, decay, tone, drive, pan and level. **Swing**, **Grit** and **Crush** work on the whole kit. Right-click a square, a drum name or a pattern for more. Everything is saved on your computer.
+
+## Songs: chord charts and the setlist
+
+Press **Songs** for the setlist and the current song's chord chart. Click a song to switch the whole jam to it: its sections, chords and tempo. **Next song** moves down the list, and **New song**, **Details**, **Up**, **Down** and **Delete** manage it.
+
+Click a bar in the chart to type its chord (Tab goes to the next bar), or click a section's name to type it all at once, like `C G Am F`. Use bar lines for two chords in a bar: `C | G | Am F | F`. **Key -** and **Key +** transpose the whole song. While the song plays, the current bar lights up on everyone's screen. The sections are the Studio's, so change their names and lengths there.
+
+Everyone in the jam sees the same setlist, and it's saved on your computer whenever you change it.
 
 ## Help
 
@@ -89,7 +103,7 @@ GitHub Actions builds the installer on every push. Pushing a tag like `v0.1.0` a
 2. ~~Built-in instruments (VST3 hosting, Surge XT, Cardinal, Freeze)~~
 3. ~~Shared tempo and Loop Station~~
 4. ~~Studio: arrange a song from everyone's loops, live~~
-5. ~~Loop-sync mode (NINJAM-style)~~ and chat; next: chord charts and a shared setlist.
+5. ~~Loop-sync mode (NINJAM-style), chat, chord charts and a shared setlist~~
 6. Built-in AI helper for "why can't I hear Mike?"-type questions.
 7. Video.
 

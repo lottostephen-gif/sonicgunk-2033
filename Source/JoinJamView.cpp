@@ -99,7 +99,7 @@ public:
             }
             g.setColour (Colours::black);
             g.fillEllipse (jack);
-            g.setColour (lit ? SC::yellow : Colour (0xff3a4152));
+            g.setColour (lit ? SC::yellow : Colour (0xff4a4034));
             g.drawEllipse (jack.reduced (1.5f), 3.0f);
             if (lit)
                 g.fillEllipse (jack.reduced (6.0f));
@@ -493,20 +493,17 @@ void JoinJamView::textEditorTextChanged (TextEditor&)
 //==============================================================================
 void JoinJamView::paint (Graphics& g)
 {
-    g.fillAll (SC::bg);
-
-    // faint scanlines
-    g.setColour (Colours::white.withAlpha (0.022f));
-    for (int y = 0; y < getHeight(); y += 3)
-        g.fillRect (0, y, getWidth(), 1);
-
-    // soft cyan and red glows in opposite corners
-    g.setGradientFill (ColourGradient (SC::cyan.withAlpha (0.10f), (float) getWidth(), 0.0f,
-                                       Colours::transparentBlack, getWidth() * 0.45f, getHeight() * 0.45f, true));
-    g.fillRect (getLocalBounds());
-    g.setGradientFill (ColourGradient (SC::red.withAlpha (0.08f), 0.0f, (float) getHeight(),
-                                       Colours::transparentBlack, getWidth() * 0.4f, getHeight() * 0.55f, true));
-    g.fillRect (getLocalBounds());
+    // deep space, a printed planet rising in the corner, grime over everything
+    Sonicgunk::fillBackground (g, getLocalBounds());
+    {
+        const auto all = getLocalBounds().toFloat();
+        const float pr = jmax (all.getWidth(), all.getHeight()) * 0.42f;
+        Sonicgunk::drawSpaceBackdrop (g, all, { all.getRight() - pr * 0.25f, all.getBottom() + pr * 0.35f }, pr,
+                                      Colour (0xffe8935a).withAlpha (0.62f), Colour (0xff8a3a5a).withAlpha (0.30f));
+        Graphics::ScopedSaveState ss (g);
+        g.setTiledImageFill (Sonicgunk::Grime::dustTile(), 0, 0, 0.6f);
+        g.fillRect (all);
+    }
 
     // title with chromatic split; a stronger shifted split during the glitch
     auto title = String ("SONICGUNK 2033");

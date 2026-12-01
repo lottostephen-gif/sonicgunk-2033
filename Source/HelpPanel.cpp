@@ -191,7 +191,7 @@ HelpPanel::~HelpPanel()
 
 void HelpPanel::paint (Graphics& g)
 {
-    g.fillAll (SC::bg);
+    Sonicgunk::fillBackground (g, getLocalBounds());
     drawPanel (g, articleViewport.getBounds().toFloat().expanded (1.0f), SC::cyan);
 }
 
