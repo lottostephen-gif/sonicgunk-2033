@@ -36,7 +36,7 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(Sonicgunk2033 VERSION 0.5.0)
+project(Sonicgunk2033 VERSION 0.6.0)
 
 set(BUILDVERSION 80)
 

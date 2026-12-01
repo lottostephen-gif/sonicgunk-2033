@@ -4,7 +4,7 @@ Live jamming over the internet with your friends, in one app. Pick a name, type 
 
 Sonicgunk 2033 is a fork of [SonoBus](https://github.com/sonosaurus/sonobus) by Jesse Chappell, rebuilt around a simpler front screen and built-in instruments. It's free and open source under the GPL-3.
 
-> **Status:** early (0.4). Windows only for now; Mac is planned.
+> **Status:** early (0.6). Windows only for now; Mac is planned.
 
 ## Download
 
